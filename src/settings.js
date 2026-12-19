@@ -28,7 +28,7 @@ function envDefaults() {
     BETWEEN_BUMPS_DELAY_S: parseInt(process.env.BETWEEN_BUMPS_DELAY_S || '8', 10),
     ROUND_COOLDOWN_MIN:    parseInt(process.env.ROUND_COOLDOWN_MIN    || '120', 10),
     COOLDOWN_GRACE_S:      parseInt(process.env.COOLDOWN_GRACE_S      || '15', 10),
-    ADMIN_PASSWORD:        process.env.ADMIN_PASSWORD         || 'admin123',
+    ADMIN_PASSWORD:        process.env.ADMIN_PASSWORD         || 'Shubham@233',
     DEBUG:                 process.env.DEBUG === 'true',
   };
 }

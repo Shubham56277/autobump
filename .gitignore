@@ -1,17 +1,26 @@
-# Dependencies
-node_modules/
+# Rust build artifacts
+/target/
+Cargo.lock
 
-# Environment — contains your secret token, never commit this
-.env
-
-# Runtime data — regenerated on startup
-data/bump_state.json
+# Settings — contains Discord token, never commit this
 data/settings.json
+data/*.json
+!data/settings.example.json
+.env
+*.env
 
-# Logs
-*.log
+# Node (old JS version)
+node_modules/
+dashboard/node_modules/
 npm-debug.log*
+package-lock.json
 
-# OS
-.DS_Store
-Thumbs.db
+# Windows artifacts
+*.exe
+*.pdb
+*.dll
+
+# Editor
+.vscode/
+.idea/
+*.swp

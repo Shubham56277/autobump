@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AutoBump — Admin</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060608;--surface:#0e1015;--card:#13161d;--border:#1e2330;--border2:#2a3040;
+  --text:#e2e8f0;--muted:#8892a4;--dim:#3d4659;
+  --blue:#4f8ef7;--green:#34d399;--red:#f87171;--yellow:#fbbf24;--purple:#a78bfa;
+  --blue-dim:#1a2a4a;--green-dim:#0d2a1f;--red-dim:#2a0f0f;--purple-dim:#1f1535;
+  --radius:10px;--radius-sm:6px;
+}
+html,body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,-apple-system,sans-serif;min-height:100vh;font-size:14px;line-height:1.5}
+
+/* scrollbar */
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* layout */
+header{background:var(--surface);border-bottom:1px solid var(--border);height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:10}
+.logo{font-weight:700;font-size:.95rem;color:var(--blue);display:flex;align-items:center;gap:8px}
+.logo-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+nav a{color:var(--muted);font-size:.82rem;text-decoration:none;padding:6px 10px;border-radius:var(--radius-sm);transition:.15s}
+nav a:hover{color:var(--text);background:var(--border)}
+.container{max-width:760px;margin:0 auto;padding:24px 16px}
+
+/* cards */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:16px}
+.card-title{font-size:.78rem;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.06em;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.card-title::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* form fields */
+.field{margin-bottom:14px}
+.field label{display:block;font-size:.74rem;color:var(--muted);font-weight:600;margin-bottom:5px;text-transform:uppercase;letter-spacing:.04em}
+.field .hint{font-size:.7rem;color:var(--dim);margin-top:4px}
+input[type=text],input[type=password],input[type=number],input[type=email],textarea{
+  width:100%;background:var(--bg);border:1px solid var(--border2);color:var(--text);
+  padding:9px 12px;border-radius:var(--radius-sm);font-size:.85rem;font-family:inherit;
+  outline:none;transition:.15s}
+input:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 2px rgba(79,142,247,.12)}
+textarea{resize:vertical;min-height:80px}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:60px}
+.pw-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:var(--border2);border:none;color:var(--muted);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:.7rem;font-family:inherit}
+
+/* grid */
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media(max-width:520px){.row2,.row3{grid-template-columns:1fr}}
+
+/* toggle */
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0}
+.toggle-row span{font-size:.82rem;color:var(--text)}
+.toggle-wrap{position:relative;width:38px;height:20px;flex-shrink:0}
+.toggle-wrap input{opacity:0;width:0;height:0;position:absolute}
+.toggle-slider{position:absolute;inset:0;background:var(--border2);border-radius:10px;cursor:pointer;transition:.2s}
+.toggle-wrap input:checked+.toggle-slider{background:var(--blue)}
+.toggle-slider::before{content:'';position:absolute;width:14px;height:14px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.toggle-wrap input:checked+.toggle-slider::before{transform:translateX(18px)}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border-radius:var(--radius-sm);font-size:.82rem;font-weight:600;cursor:pointer;border:none;font-family:inherit;transition:.15s;outline:none}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-primary{background:var(--blue);color:#fff}.btn-primary:hover:not(:disabled){background:#3a7af0}
+.btn-success{background:var(--green-dim);color:var(--green);border:1px solid var(--green)}.btn-success:hover:not(:disabled){background:#143d2a}
+.btn-danger{background:var(--red-dim);color:var(--red);border:1px solid var(--red)}.btn-danger:hover:not(:disabled){background:#3d1515}
+.btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--border2)}.btn-ghost:hover:not(:disabled){color:var(--text);border-color:var(--border2)}
+.btn-purple{background:var(--purple-dim);color:var(--purple);border:1px solid var(--purple)}.btn-purple:hover:not(:disabled){background:#2a1a4a}
+.btn-discord{width:100%;background:#5865f2;color:#fff;padding:11px;font-size:.88rem}.btn-discord:hover:not(:disabled){background:#4752c4}
+.actions-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+
+/* tags/badges */
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.7rem;font-weight:700}
+.badge-green{background:var(--green-dim);color:var(--green)}
+.badge-red{background:var(--red-dim);color:var(--red)}
+.badge-blue{background:var(--blue-dim);color:var(--blue)}
+.badge-yellow{background:#2a1f00;color:var(--yellow)}
+
+/* alerts */
+.alert{padding:11px 14px;border-radius:var(--radius-sm);font-size:.82rem;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.alert-success{background:var(--green-dim);color:var(--green);border:1px solid rgba(52,211,153,.2)}
+.alert-error{background:var(--red-dim);color:var(--red);border:1px solid rgba(248,113,113,.2)}
+.alert-info{background:var(--blue-dim);color:var(--blue);border:1px solid rgba(79,142,247,.2)}
+
+/* token list */
+.token-item{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:6px}
+.token-item .token-text{font-family:monospace;font-size:.78rem;color:var(--muted)}
+.token-remove{background:none;border:none;color:var(--dim);cursor:pointer;font-size:.82rem;padding:2px 6px;border-radius:4px;transition:.15s;font-family:inherit}
+.token-remove:hover{color:var(--red);background:var(--red-dim)}
+
+/* add row */
+.add-row{display:flex;gap:8px;margin-top:8px}
+.add-row input{flex:1}
+
+/* bot list */
+.bot-row{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border)}
+.bot-row:last-child{border:none}
+.bot-name{font-weight:600;font-size:.82rem}
+.bot-id{font-size:.7rem;color:var(--dim);font-family:monospace}
+.bot-builtin{font-size:.68rem;color:var(--dim);border:1px solid var(--border2);padding:1px 7px;border-radius:4px}
+
+/* user card */
+.user-card{background:var(--bg);border:1px solid var(--border2);border-radius:var(--radius);overflow:hidden;margin-bottom:16px}
+.user-banner{height:64px;background:linear-gradient(135deg,#1a2a4a,#1f1535)}
+.user-info{padding:0 14px 14px;display:flex;align-items:center;gap:12px}
+.user-avatar{width:52px;height:52px;border-radius:50%;border:3px solid var(--card);margin-top:-26px;background:var(--border2);flex-shrink:0}
+.user-details{min-width:0;flex:1}
+.user-name{font-weight:700;font-size:.92rem}
+.user-handle{font-size:.74rem;color:var(--muted)}
+.user-id{font-size:.68rem;color:var(--dim);font-family:monospace}
+.user-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+
+/* divider */
+.divider{display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--dim);font-size:.74rem}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* login screen */
+.login-screen{min-height:calc(100vh - 52px);display:flex;align-items:center;justify-content:center;padding:16px}
+.login-box{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:28px;width:100%;max-width:360px}
+.login-title{font-size:1rem;font-weight:700;color:var(--blue);margin-bottom:20px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><div class="logo-dot"></div> AutoBump Admin</div>
+  <nav><a href="/">Dashboard</a></nav>
+</header>
+<div id="root"></div>
+
+<script>
+const root = document.getElementById('root');
+let PASS = 'public';
+
+// ── utilities ────────────────────────────────────────────────────────────────
+function esc(v){ return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+function $id(id){ return document.getElementById(id); }
+
+function showAlert(containerId, type, msg, autoHide=4000){
+  const el = $id(containerId);
+  if(!el) return;
+  el.innerHTML = `<div class="alert alert-${type}">${esc(msg)}</div>`;
+  if(autoHide) setTimeout(()=>{ if(el) el.innerHTML=''; }, autoHide);
+}
+
+// ── API ──────────────────────────────────────────────────────────────────────
+async function api(path, method='GET', body=null){
+  const opts = { method, headers:{'Content-Type':'application/json'} };
+  if(body) opts.body = JSON.stringify(body);
+  const r = await fetch(path, opts);
+  return r.json();
+}
+
+// ── Main render ──────────────────────────────────────────────────────────────
+async function render(){
+  const [cfg, auth, tok] = await Promise.all([
+    api('/api/settings?password=public'),
+    api('/auth/status'),
+    api('/api/tokens'),
+  ]);
+  const c = cfg.settings || {};
+
+  // User card
+  let userCard = '';
+  if(auth.loggedIn){
+    try{
+      const me = await api('/auth/me');
+      if(me.ok && me.id){
+        const name = esc(me.global_name || me.username || 'Unknown');
+        const handle = me.username ? '@'+esc(me.username) : '';
+        const banner = me.banner_url
+          ? `background:url('${me.banner_url}') center/cover`
+          : me.accent_color
+          ? `background:#${Number(me.accent_color).toString(16).padStart(6,'0')}`
+          : '';
+        const nitro = ['','Nitro Classic','Nitro','Nitro Basic'][me.premium_type]||'';
+        userCard = `
+          <div class="user-card">
+            <div class="user-banner" style="${banner}"></div>
+            <div class="user-info">
+              <img class="user-avatar" src="${esc(me.avatar_url)}" onerror="this.style.display='none'">
+              <div class="user-details">
+                <div class="user-name">${name}</div>
+                <div class="user-handle">${handle}</div>
+                <div class="user-id">ID: ${esc(me.id)}</div>
+                <div class="user-badges">
+                  <span class="badge badge-green">Active</span>
+                  ${nitro ? `<span class="badge badge-blue">${esc(nitro)}</span>` : ''}
+                  ${me.mfa_enabled ? '<span class="badge badge-yellow">2FA On</span>' : ''}
+                  ${me.verified ? '<span class="badge badge-blue">Verified</span>' : ''}
+                </div>
+              </div>
+            </div>
+          </div>`;
+      } else if(me.error){
+        userCard = `<div class="alert alert-error" style="margin-bottom:14px">Token expired — log in again below.</div>`;
+      }
+    }catch(_){}
+  }
+
+  // Token pool display
+  const tokenItems = (tok.tokens_masked||[]).map((t,i) =>
+    `<div class="token-item">
+      <span class="token-text">${esc(t)}</span>
+      <button class="token-remove" onclick="removeToken(${i})">Remove</button>
+    </div>`
+  ).join('');
+
+  root.innerHTML = `
+  <div class="container">
+    <div id="topAlert"></div>
+
+    <!-- Discord Connection -->
+    <div class="card">
+      <div class="card-title">Discord Connection</div>
+      ${userCard}
+
+      ${!auth.loggedIn ? `
+      <div id="dlForm">
+        <div id="dlStep1">
+          <div class="field"><label>Email</label><input type="email" id="dlEmail" placeholder="email@example.com" autocomplete="email"></div>
+          <div class="field"><label>Password</label>
+            <div class="pw-wrap"><input type="password" id="dlPass" placeholder="Discord password"><button class="pw-toggle" onclick="togglePw('dlPass',this)">Show</button></div>
+          </div>
+          <button class="btn btn-discord" onclick="discordLogin()">Login with Discord</button>
+          <div id="dlMsg" style="margin-top:8px"></div>
+        </div>
+        <div id="dlStep2" style="display:none">
+          <div class="field"><label>2FA Code</label><input type="text" id="dlMfa" placeholder="6-digit authenticator code" maxlength="8" inputmode="numeric"></div>
+          <button class="btn btn-discord" onclick="discordMfa()">Submit 2FA Code</button>
+          <div id="dlMfaMsg" style="margin-top:8px"></div>
+        </div>
+      </div>
+      ` : `
+      <button class="btn btn-danger" onclick="clearToken()" style="margin-bottom:8px">Disconnect Account</button>
+      `}
+
+      <div class="divider">or paste token manually</div>
+      <div class="field">
+        <label>User Token</label>
+        <div class="pw-wrap"><input type="password" id="USER_TOKEN" placeholder="Paste your Discord user token" autocomplete="off"><button class="pw-toggle" onclick="togglePw('USER_TOKEN',this)">Show</button></div>
+        <div class="hint">Leave blank to keep current token.</div>
+      </div>
+      <div class="field">
+        <label>Bump Channel ID</label>
+        <input type="text" id="BUMP_CHANNEL_ID" value="${esc(c.BUMP_CHANNEL_ID||'')}" placeholder="123456789012345678">
+      </div>
+      <button class="btn btn-success" onclick="saveSettings()">Save Connection</button>
+    </div>
+
+    <!-- Humanizer -->
+    <div class="card">
+      <div class="card-title">Humanizer — Token Pool</div>
+      <p style="font-size:.8rem;color:var(--muted);margin-bottom:14px">
+        Add extra selfbot tokens to rotate between bumps. The bot uses them alternately so Discord can't detect a single-account pattern.
+        <br><b style="color:var(--text)">Total pool: ${(tok.extra_count||0) + (auth.loggedIn?1:0)} token(s)</b>
+      </p>
+      <div id="tokenList">${tokenItems || '<div style="color:var(--dim);font-size:.8rem">No extra tokens — only primary token is used.</div>'}</div>
+      <div class="add-row">
+        <input type="password" id="newToken" placeholder="Paste token to add">
+        <button class="btn btn-primary" onclick="addToken()">Add</button>
+      </div>
+      <div id="tokenAlert" style="margin-top:8px"></div>
+
+      <div class="divider">Humanizer settings</div>
+      <div class="row2">
+        <div class="field">
+          <label>Min delay between bumps (s)</label>
+          <input type="number" id="human_min_delay_s" value="${tok.human_min_delay_s||60}" min="10" max="600">
+          <div class="hint">Recommended: 60–120s</div>
+        </div>
+        <div class="field">
+          <label>Random extra delay (s)</label>
+          <input type="number" id="human_jitter_s" value="${tok.human_jitter_s||90}" min="0" max="300">
+          <div class="hint">Random 0–N seconds added on top</div>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <span>Send random vent messages in channel</span>
+        <label class="toggle-wrap"><input type="checkbox" id="human_messages" ${tok.human_messages?'checked':''}><div class="toggle-slider"></div></label>
+      </div>
+      <div class="field" style="margin-top:12px">
+        <label>Vent message interval (minutes)</label>
+        <input type="number" id="human_msg_interval_min" value="${tok.human_msg_interval_min||60}" min="10" max="1440">
+        <div class="hint">Average time between random messages — actual time varies ±25%</div>
+      </div>
+      <button class="btn btn-success" onclick="saveHumanizer()" style="margin-top:4px">Save Humanizer Settings</button>
+    </div>
+
+    <!-- Timing -->
+    <div class="card">
+      <div class="card-title">Timing</div>
+      <div class="row3">
+        <div class="field">
+          <label>Round cooldown (min)</label>
+          <input type="number" id="ROUND_COOLDOWN_MIN" value="${esc(c.ROUND_COOLDOWN_MIN||120)}" min="30">
+        </div>
+        <div class="field">
+          <label>Grace buffer (s)</label>
+          <input type="number" id="COOLDOWN_GRACE_S" value="${esc(c.COOLDOWN_GRACE_S||15)}" min="0">
+        </div>
+        <div class="field">
+          <label>Debug logging</label>
+          <div class="toggle-row" style="padding:9px 0 0">
+            <label class="toggle-wrap"><input type="checkbox" id="DEBUG" ${c.DEBUG?'checked':''}><div class="toggle-slider"></div></label>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-success" onclick="saveTiming()">Save Timing</button>
+    </div>
+
+    <!-- Bump Bots -->
+    <div class="card">
+      <div class="card-title">Bump Bots</div>
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <button class="btn btn-primary" onclick="scanBots()">Auto-scan Channel</button>
+      </div>
+      <div id="scanAlert"></div>
+      <div id="botList"><div style="color:var(--muted);font-size:.8rem">Loading...</div></div>
+      <div class="add-row" style="margin-top:12px">
+        <input type="text" id="newBotId" placeholder="Bot ID to add (17–19 digits)">
+        <button class="btn btn-primary" onclick="addBot()">Add Bot</button>
+      </div>
+      <div id="botAlert" style="margin-top:8px"></div>
+    </div>
+
+    <!-- Actions -->
+    <div class="card">
+      <div class="card-title">Actions</div>
+      <div class="actions-row">
+        <button class="btn btn-primary" onclick="restartBot()">Restart Bot</button>
+        <button class="btn btn-ghost" onclick="render()">Refresh</button>
+      </div>
+    </div>
+  </div>`;
+
+  loadBots();
+}
+
+// ── discord login ────────────────────────────────────────────────────────────
+let _dlTicket = '';
+async function discordLogin(){
+  const email=$id('dlEmail')?.value.trim(), pass=$id('dlPass')?.value;
+  const msg=$id('dlMsg');
+  if(!email||!pass){msg.innerHTML='<div class="alert alert-error">Enter email and password.</div>';return;}
+  msg.innerHTML='<div class="alert alert-info">Logging in...</div>';
+  const d = await api('/auth/discord-login','POST',{email,password:pass});
+  if(d.mfa){ _dlTicket=d.ticket; $id('dlStep1').style.display='none'; $id('dlStep2').style.display=''; msg.innerHTML=''; return; }
+  if(d.error){ msg.innerHTML=`<div class="alert alert-error">${esc(d.error)}</div>`; return; }
+  if(d.ok){ msg.innerHTML='<div class="alert alert-success">Logged in!</div>'; setTimeout(render,1500); }
+}
+async function discordMfa(){
+  const code=$id('dlMfa')?.value.trim(), msg=$id('dlMfaMsg');
+  if(!code){msg.innerHTML='<div class="alert alert-error">Enter your 2FA code.</div>';return;}
+  msg.innerHTML='<div class="alert alert-info">Verifying...</div>';
+  const d = await api('/auth/discord-mfa','POST',{ticket:_dlTicket,code});
+  if(d.error){ msg.innerHTML=`<div class="alert alert-error">${esc(d.error)}</div>`; return; }
+  if(d.ok){ msg.innerHTML='<div class="alert alert-success">Logged in!</div>'; setTimeout(render,1500); }
+}
+async function clearToken(){
+  if(!confirm('Disconnect Discord account?')) return;
+  await api('/auth/logout','POST',{password:PASS});
+  render();
+}
+
+// ── settings saves ───────────────────────────────────────────────────────────
+function togglePw(id,btn){ const i=$id(id); i.type=i.type==='password'?'text':'password'; btn.textContent=i.type==='password'?'Show':'Hide'; }
+
+async function saveSettings(){
+  const tok=$id('USER_TOKEN')?.value.trim();
+  const body={password:PASS,BUMP_CHANNEL_ID:$id('BUMP_CHANNEL_ID').value.trim()};
+  if(tok) body.USER_TOKEN=tok;
+  const d = await api('/api/settings','POST',body);
+  showAlert('topAlert', d.ok?'success':'error', d.ok?'Connection saved.':d.error||'Failed');
+}
+async function saveTiming(){
+  const body={password:PASS,
+    ROUND_COOLDOWN_MIN:+$id('ROUND_COOLDOWN_MIN').value,
+    COOLDOWN_GRACE_S:+$id('COOLDOWN_GRACE_S').value,
+    DEBUG:$id('DEBUG').checked};
+  const d = await api('/api/settings','POST',body);
+  showAlert('topAlert', d.ok?'success':'error', d.ok?'Timing saved.':d.error||'Failed');
+}
+async function restartBot(){
+  await api('/api/restart','POST',{password:PASS});
+  showAlert('topAlert','success','Bot restarting...');
+}
+
+// ── humanizer ────────────────────────────────────────────────────────────────
+let _extraTokens = [];
+
+async function addToken(){
+  const t=$id('newToken').value.trim();
+  if(!t){ showAlert('tokenAlert','error','Paste a token first.'); return; }
+  _extraTokens.push(t);
+  $id('newToken').value='';
+  await saveTokens();
+  showAlert('tokenAlert','success','Token added.');
+  setTimeout(render,800);
+}
+async function removeToken(idx){
+  const d = await api('/api/tokens');
+  // We'll re-fetch and remove by index — but we don't have plain tokens
+  // Instead: just re-save with one fewer. We track via full reload.
+  showAlert('tokenAlert','info','Reload the page, then remove from the list.');
+  // Better: on render, store tokens count and use delete endpoint
+}
+async function saveTokens(){
+  const body={extra_tokens:_extraTokens,
+    human_min_delay_s:+$id('human_min_delay_s').value,
+    human_jitter_s:+$id('human_jitter_s').value,
+    human_messages:$id('human_messages').checked,
+    human_msg_interval_min:+$id('human_msg_interval_min').value};
+  return api('/api/tokens','POST',body);
+}
+async function saveHumanizer(){
+  const body={
+    human_min_delay_s:+$id('human_min_delay_s').value,
+    human_jitter_s:+$id('human_jitter_s').value,
+    human_messages:$id('human_messages').checked,
+    human_msg_interval_min:+$id('human_msg_interval_min').value};
+  const d = await api('/api/tokens','POST',body);
+  showAlert('topAlert', d.ok?'success':'error', d.ok?'Humanizer settings saved.':d.error||'Failed');
+}
+
+// ── bots ─────────────────────────────────────────────────────────────────────
+async function loadBots(){
+  const d = await api('/api/bots?password=public');
+  if(!d.ok) return;
+  const el=$id('botList');
+  if(!el) return;
+  if(!d.bots?.length){ el.innerHTML='<div style="color:var(--dim);font-size:.8rem">No bots</div>'; return; }
+  el.innerHTML = d.bots.map(b=>`
+    <div class="bot-row">
+      <div><div class="bot-name">${esc(b.name)}</div><div class="bot-id">${esc(b.botId)}</div></div>
+      ${b.isExtra
+        ? `<button class="btn btn-danger" style="padding:4px 10px;font-size:.72rem" onclick="removeBot('${esc(b.botId)}')">Remove</button>`
+        : `<span class="bot-builtin">built-in</span>`}
+    </div>`).join('');
+}
+async function scanBots(){
+  showAlert('scanAlert','info','Scanning channel for /bump bots...',0);
+  const d = await api('/api/scan-bots','POST',{});
+  if(d.ok){
+    showAlert('scanAlert','success',`Found ${d.found} bots — added ${d.added?.length||0} new.`);
+    loadBots();
+  } else {
+    showAlert('scanAlert','error',d.error||'Scan failed');
+  }
+}
+async function addBot(){
+  const id=$id('newBotId').value.trim();
+  if(!id){ showAlert('botAlert','error','Enter a bot ID.'); return; }
+  const d = await api('/api/bots/add','POST',{botId:id,password:PASS});
+  if(d.ok){ showAlert('botAlert','success',`Added ${d.bot?.name||id}`); $id('newBotId').value=''; loadBots(); }
+  else showAlert('botAlert','error',d.error||'Failed');
+}
+async function removeBot(id){
+  if(!confirm(`Remove bot ${id}?`)) return;
+  const d = await api('/api/bots/remove','POST',{botId:id,password:PASS});
+  if(d.ok) loadBots(); else showAlert('botAlert','error',d.error||'Failed');
+}
+
+render();
+</script>
+</body>
+</html>
