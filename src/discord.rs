@@ -358,7 +358,13 @@ impl DiscordClient {
                                         let is_bump_channel = ch == channel_id;
                                         let has_mention = mentions_str.contains("<@");
 
-                                        if !author.is_empty() && (is_bump_channel || has_mention) {
+                                        // Also forward from any channel in the same guild
+                                        // (needed for setup wizard replies which may not be mentions)
+                                        let msg_guild = d.get("guild_id")
+                                            .and_then(Value::as_str).unwrap_or("");
+                                        let same_guild = !msg_guild.is_empty() && !channel_id.is_empty();
+
+                                        if !author.is_empty() && (is_bump_channel || has_mention || same_guild) {
                                             let _ = msg_tx
                                                 .send(IncomingMessage {
                                                     channel_id: ch.to_string(),

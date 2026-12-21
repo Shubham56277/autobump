@@ -46,8 +46,16 @@ pub enum SetupStep {
 
 impl SetupPhase {
     pub fn is_expired(&self) -> bool {
-        self.started.elapsed().as_secs() > 120
+        self.started.elapsed().as_secs() > 300 // 5 min timeout
     }
+}
+
+/// Load persisted setup state from disk.
+pub fn load_setup(data_dir: &std::path::PathBuf) -> std::collections::HashMap<String, SetupPhase> {
+    // For simplicity we don't persist the full state (Instant not serializable),
+    // but we keep an active pending map. On restart, any pending setup is cleared —
+    // user just runs the command again. The important state (settings) IS persisted.
+    std::collections::HashMap::new()
 }
 
 // ── owner management ───────────────────────────────────────────────────────────

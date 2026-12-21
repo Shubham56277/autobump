@@ -885,13 +885,22 @@ async fn bump_loop_headless(profile: ServerProfile) {
                     bump_ctrl: &ctrl_tx, is_running, setup: setup.clone(),
                 };
 
+                // Check if user is mid-setup (non-mention reply)
                 let is_mention = content.contains(&format!("<@{own}>"))
                     || content.contains(&format!("<@!{own}>"));
 
                 if !is_mention {
+                    // Could be a setup wizard reply — check owner and active setup
                     let owners = OwnerList::load(&data_dir_c);
                     if owners.is_owner(&msg.author_id) {
-                        commands::handle_setup_reply(content, &msg.author_id, guild_id, &ctx).await;
+                        let has_setup = {
+                            let map = setup.read().await;
+                            map.contains_key(&msg.author_id)
+                        };
+                        if has_setup {
+                            println!("[cmd] setup reply from {}: {}", msg.author_id, content);
+                            commands::handle_setup_reply(content, &msg.author_id, guild_id, &ctx).await;
+                        }
                     }
                     continue;
                 }
@@ -915,8 +924,14 @@ async fn bump_loop_headless(profile: ServerProfile) {
     };
 
     if discovered.is_empty() {
-        println!("[autobump] no bots found — check channel/guild ID and try rescan");
-        return;
+        println!("[autobump] no bots in cache — waiting 60s then retrying scan...");
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        discovered = scan_and_cache(&gw, &profile.bump_channel_id, &data_dir).await;
+    }
+
+    if discovered.is_empty() {
+        println!("[autobump] still no bots — bumping will be skipped until rescan");
+        // Don't exit — keep running so commands still work
     }
 
     // Build a fake-BumpService list from discovered bots (using default patterns)
