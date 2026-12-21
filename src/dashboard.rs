@@ -53,6 +53,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/servers",              get(api_list_servers).post(api_create_server))
         .route("/api/servers/{id}",          get(api_get_server).put(api_update_server).delete(api_delete_server))
         .route("/api/tokens",       get(api_get_tokens).post(api_save_tokens))
+        .route("/api/tokens/remove", post(api_remove_token))
         // Token management
         .route("/auth/discord-login", post(auth_discord_login))
         .route("/auth/discord-mfa",   post(auth_discord_mfa))
@@ -839,6 +840,21 @@ async fn api_server_remove_bot(AxumPath(id): AxumPath<String>, Json(body): Json<
     Json(json!({ "ok": true })).into_response()
 }
 
+async fn api_remove_token(State(state): State<AppState>, Json(body): Json<serde_json::Value>) -> Response {
+    let idx = body.get("index").and_then(|v| v.as_u64()).unwrap_or(999) as usize;
+    let cfg = state.settings.load().await;
+    let mut tokens = cfg.extra_tokens.clone();
+    if idx < tokens.len() {
+        tokens.remove(idx);
+        state.settings.save(crate::settings::SettingsPatch {
+            extra_tokens: Some(tokens),
+            ..Default::default()
+        }).await;
+        state.restart_tx.notify_one();
+    }
+    Json(json!({ "ok": true })).into_response()
+}
+
 async fn api_get_tokens(State(state): State<AppState>) -> Json<serde_json::Value> {
     let cfg = state.settings.load().await;
     let masked: Vec<String> = cfg.extra_tokens.iter().map(|t| {
@@ -847,6 +863,7 @@ async fn api_get_tokens(State(state): State<AppState>) -> Json<serde_json::Value
     Json(json!({
         "ok": true,
         "extra_count": cfg.extra_tokens.len(),
+        "total_pool": 1 + cfg.extra_tokens.len(),
         "tokens_masked": masked,
         "human_min_delay_s": cfg.human_min_delay_s,
         "human_jitter_s": cfg.human_jitter_s,
@@ -865,17 +882,46 @@ struct SaveTokensBody {
 }
 
 async fn api_save_tokens(State(state): State<AppState>, Json(body): Json<SaveTokensBody>) -> Response {
-    let clean: Vec<String> = body.extra_tokens.unwrap_or_default()
+    // APPEND new tokens to existing pool — don't replace
+    let new_toks: Vec<String> = body.extra_tokens.unwrap_or_default()
         .into_iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+
+    let cfg = state.settings.load().await;
+    let mut merged = cfg.extra_tokens.clone();
+    for t in new_toks {
+        if !merged.contains(&t) { merged.push(t); }
+    }
+
     state.settings.save(crate::settings::SettingsPatch {
-        extra_tokens: Some(clean),
+        extra_tokens: Some(merged.clone()),
         human_min_delay_s: body.human_min_delay_s.map(|v| v.max(10)),
         human_jitter_s: body.human_jitter_s,
         human_messages: body.human_messages,
         human_msg_interval_min: body.human_msg_interval_min.map(|v| v.max(10)),
         ..Default::default()
     }).await;
-    Json(json!({ "ok": true })).into_response()
+
+    // Sync extra tokens to ALL cli bot data dirs
+    let mc = crate::server_config::MultiConfig::load(&crate::server_config::config_path());
+    for srv in &mc.servers {
+        let data_dir = std::env::current_dir()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."))
+            .join(format!("autobump_data_{}", srv.id));
+        if data_dir.exists() {
+            let cli = crate::settings::SettingsStore::open(&data_dir);
+            let mut existing = cli.load().await.extra_tokens;
+            for t in &merged {
+                if !existing.contains(t) { existing.push(t.clone()); }
+            }
+            cli.save(crate::settings::SettingsPatch {
+                extra_tokens: Some(existing),
+                ..Default::default()
+            }).await;
+        }
+    }
+
+    state.restart_tx.notify_one();
+    Json(json!({ "ok": true, "total_tokens": 1 + merged.len() })).into_response()
 }
 
 async fn api_send_message(
