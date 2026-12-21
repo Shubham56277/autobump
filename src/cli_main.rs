@@ -90,10 +90,8 @@ fn log_path(id: &str)       -> PathBuf { base_dir().join("autobump_logs").join(f
 fn pid_path(id: &str)       -> PathBuf { base_dir().join("autobump_pids").join(format!("{id}.pid")) }
 
 fn base_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_else(|| PathBuf::from("."))
+    // Use current working directory — run `ab` from ~/autobump/ and config lives there
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
 fn new_id() -> String {
