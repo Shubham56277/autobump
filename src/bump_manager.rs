@@ -89,6 +89,13 @@ impl BumpManager {
         tracing::info!("[{service_id}] cooldown — next at {next}");
     }
 
+    /// Set `next_bump_at` to a specific timestamp (used by channel history sync and miss budget).
+    pub async fn record_scheduled(&self, service_id: &str, next: DateTime<Utc>) {
+        let mut state = self.load_state(service_id).await;
+        state.next_bump_at = Some(next);
+        self.save_state(service_id, &state).await;
+    }
+
     pub async fn is_ready(&self, service_id: &str) -> bool {
         let state = self.load_state(service_id).await;
         match state.next_bump_at {

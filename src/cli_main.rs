@@ -941,6 +941,8 @@ async fn bump_loop_headless(profile: ServerProfile) {
             name:             d.name.clone(),
             bot_id:           d.bot_id.clone(),
             command:          "bump".into(),
+            subcommand:       None,
+            base_cooldown_minutes: 120,
             success_patterns: vec![
                 "bumped".into(), "successfully bumped".into(),
                 "bump done".into(), "bump successful".into(),
@@ -951,6 +953,7 @@ async fn bump_loop_headless(profile: ServerProfile) {
                 "cooldown".into(), "you need to wait".into(),
                 "hours remaining".into(), "wait".into(),
             ],
+            cooldown_regex: None,
             is_extra: true,
         }
     }).collect();

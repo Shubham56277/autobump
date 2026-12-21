@@ -353,6 +353,8 @@ async fn api_add_bot(State(state): State<AppState>, Json(body): Json<AddBotBody>
         name: bot_name.clone(),
         bot_id: raw_id.clone(),
         command: "bump".into(),
+        subcommand: None,
+        base_cooldown_minutes: 120,
         success_patterns: vec![
             "bumped".into(),
             "successfully bumped".into(),
@@ -365,6 +367,7 @@ async fn api_add_bot(State(state): State<AppState>, Json(body): Json<AddBotBody>
             "cooldown".into(),
             "you need to wait".into(),
         ],
+        cooldown_regex: None,
         is_extra: true,
     };
 
@@ -556,6 +559,8 @@ async fn api_scan_bots(State(state): State<AppState>) -> Response {
             name: bot_name.clone(),
             bot_id: bot_id.clone(),
             command: "bump".into(),
+            subcommand: None,
+            base_cooldown_minutes: 120,
             success_patterns: vec![
                 "bumped".into(),
                 "successfully bumped".into(),
@@ -570,6 +575,7 @@ async fn api_scan_bots(State(state): State<AppState>) -> Response {
                 "you need to wait".into(),
                 "hours remaining".into(),
             ],
+            cooldown_regex: None,
             is_extra: true,
         });
         added.push(entry);
@@ -805,8 +811,11 @@ async fn api_server_add_bot(AxumPath(id): AxumPath<String>, Json(body): Json<Srv
         name: format!("Bot {}", body.bot_id),
         bot_id: body.bot_id.clone(),
         command: "bump".into(),
+        subcommand: None,
+        base_cooldown_minutes: 120,
         success_patterns: vec!["bumped".into(), "successfully bumped".into()],
         cooldown_patterns: vec!["please wait".into(), "cooldown".into(), "try again".into()],
+        cooldown_regex: None,
         is_extra: true,
     });
     save_mc(&mc);
@@ -901,22 +910,24 @@ async fn api_save_tokens(State(state): State<AppState>, Json(body): Json<SaveTok
         ..Default::default()
     }).await;
 
-    // Sync extra tokens to ALL cli bot data dirs
-    let mc = crate::server_config::MultiConfig::load(&crate::server_config::config_path());
-    for srv in &mc.servers {
-        let data_dir = std::env::current_dir()
-            .unwrap_or_else(|_| std::path::PathBuf::from("."))
-            .join(format!("autobump_data_{}", srv.id));
-        if data_dir.exists() {
-            let cli = crate::settings::SettingsStore::open(&data_dir);
-            let mut existing = cli.load().await.extra_tokens;
-            for t in &merged {
-                if !existing.contains(t) { existing.push(t.clone()); }
+    // Sync extra tokens to ALL cli bot data dirs (scan by directory pattern)
+    if let Ok(cwd) = std::env::current_dir() {
+        if let Ok(entries) = std::fs::read_dir(&cwd) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let dir_name = name.to_string_lossy();
+                if dir_name.starts_with("autobump_data_") && entry.path().is_dir() {
+                    let cli_settings = entry.path().join("settings.json");
+                    if cli_settings.exists() {
+                        let cli = crate::settings::SettingsStore::open(&entry.path());
+                        cli.save(crate::settings::SettingsPatch {
+                            extra_tokens: Some(merged.clone()),
+                            ..Default::default()
+                        }).await;
+                        tracing::info!("token sync → {}: {} token(s)", dir_name, merged.len());
+                    }
+                }
             }
-            cli.save(crate::settings::SettingsPatch {
-                extra_tokens: Some(existing),
-                ..Default::default()
-            }).await;
         }
     }
 

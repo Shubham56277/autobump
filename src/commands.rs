@@ -389,8 +389,11 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
                 name: name.clone(),
                 bot_id: bot_id.clone(),
                 command: "bump".into(),
+                subcommand: None,
+                base_cooldown_minutes: 120,
                 success_patterns: vec!["bumped".into(), "successfully bumped".into(), "bump done".into()],
                 cooldown_patterns: vec!["please wait".into(), "cooldown".into(), "try again".into()],
+                cooldown_regex: None,
                 is_extra: true,
             });
             ctx.store.save(SettingsPatch { extra_services: Some(extras), ..Default::default() }).await;

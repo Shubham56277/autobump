@@ -81,6 +81,25 @@ fn parse_cooldown_ms(text: &str) -> Option<i64> {
     found.then_some(ms)
 }
 
+/// Parse cooldown from a per-service regex.
+/// Capture group layout: `(hours)(minutes)` or just `(minutes)`.
+fn parse_cooldown_regex(text: &str, pattern: &str) -> Option<i64> {
+    let re = Regex::new(&format!("(?i){pattern}")).ok()?;
+    let caps = re.captures(text)?;
+    // Two capture groups → hours + minutes
+    if caps.len() >= 3 {
+        let hours = caps.get(1).and_then(|m| m.as_str().parse::<i64>().ok()).unwrap_or(0);
+        let mins  = caps.get(2).and_then(|m| m.as_str().parse::<i64>().ok()).unwrap_or(0);
+        return Some((hours * 60 + mins) * 60_000);
+    }
+    // One capture group → minutes
+    if caps.len() >= 2 {
+        let mins = caps.get(1).and_then(|m| m.as_str().parse::<i64>().ok()).unwrap_or(0);
+        return Some(mins * 60_000);
+    }
+    None
+}
+
 /// Try to detect success or cooldown from a message, given the service it came from.
 pub fn detect(service: &BumpService, msg: &serde_json::Value) -> DetectionResult {
     let text = extract_text(msg);
@@ -92,10 +111,16 @@ pub fn detect(service: &BumpService, msg: &serde_json::Value) -> DetectionResult
         };
     }
     if matches(&text, &service.cooldown_patterns) {
+        // Try precise regex first, then generic parser
+        let remaining_ms = service
+            .cooldown_regex
+            .as_deref()
+            .and_then(|re| parse_cooldown_regex(&text, re))
+            .or_else(|| parse_cooldown_ms(&text));
         return DetectionResult {
             service_id: service.id.clone(),
             result: DetectionKind::Cooldown,
-            remaining_ms: parse_cooldown_ms(&text),
+            remaining_ms,
         };
     }
     DetectionResult {

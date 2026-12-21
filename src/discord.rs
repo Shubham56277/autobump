@@ -164,6 +164,9 @@ pub struct DiscordClient {
     http: reqwest::Client,
     command_cache: Arc<RwLock<HashMap<String, CachedCommand>>>,
     gateway_state: Arc<RwLock<GatewayState>>,
+    /// Outbound gateway message channel — set once HELLO is received.
+    /// Used to send op:3 presence updates from outside the gateway loop.
+    pub gw_write_tx: Arc<tokio::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<WsMessage>>>>,
 }
 
 impl DiscordClient {
@@ -181,8 +184,10 @@ impl DiscordClient {
             gateway_state: Arc::new(RwLock::new(GatewayState {
                 session_id: None,
                 sequence: None,
-                // Pre-seed guild_id so fetch_guild_id never makes an API call
-                guild_id: if guild_id.is_empty() { None } else { Some(guild_id.to_string()) }, own_id: None, })),
+                guild_id: if guild_id.is_empty() { None } else { Some(guild_id.to_string()) },
+                own_id: None,
+            })),
+            gw_write_tx: Arc::new(tokio::sync::Mutex::new(None)),
         }
     }
 
@@ -229,6 +234,11 @@ impl DiscordClient {
             .unwrap_or(41_250);
 
         tracing::info!("gateway HELLO — heartbeat {heartbeat_interval}ms");
+
+        // Set up outbound write channel (for op:3 presence updates etc.)
+        let (write_cmd_tx, mut write_cmd_rx) =
+            tokio::sync::mpsc::unbounded_channel::<WsMessage>();
+        *self.gw_write_tx.lock().await = Some(write_cmd_tx);
 
         // Send IDENTIFY
         let identify = json!({
@@ -304,8 +314,7 @@ impl DiscordClient {
 
         loop {
             tokio::select! {
-                frame = Self::read_zlib_frame(&mut reader, &mut zlib) => {
-                    let Some(payload) = frame else { break };
+                frame = Self::read_zlib_frame(&mut reader, &mut zlib) => {                    let Some(payload) = frame else { break };
                     let op = payload.get("op").and_then(Value::as_u64).unwrap_or(0);
 
                     // Track sequence
@@ -402,11 +411,20 @@ impl DiscordClient {
                         break;
                     }
                 }
+                Some(cmd_msg) = write_cmd_rx.recv() => {
+                    // Outbound messages (op:3 presence updates, etc.)
+                    if writer.send(cmd_msg).await.is_err() {
+                        tracing::warn!("gateway cmd send failed");
+                    }
+                }
                 _ = hb_rx.recv() => {
                     // Heartbeat task signal — handled by the interval above
                 }
             }
         }
+
+        // Clear write tx so callers know the connection is gone
+        *self.gw_write_tx.lock().await = None;
 
         tracing::warn!("gateway connection closed");
         Ok(())
@@ -883,6 +901,71 @@ impl DiscordClient {
                 return false;
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    /// Fetch the last `limit` messages from a channel (max 100).
+    /// Returns raw message Value objects — same shape as MESSAGE_CREATE dispatch payload.
+    pub async fn fetch_channel_messages(
+        &self,
+        channel_id: &str,
+        limit: u8,
+    ) -> Result<Vec<Value>, String> {
+        let url = format!(
+            "{API_BASE}/channels/{channel_id}/messages?limit={limit}"
+        );
+        let resp = self
+            .http
+            .get(&url)
+            .header("Authorization", self.auth_value())
+            .header("User-Agent", USER_AGENT)
+            .header("X-Super-Properties", super_properties())
+            .header("X-Discord-Locale", "en-US")
+            .send()
+            .await
+            .map_err(|e| format!("fetch_messages request: {e}"))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("fetch_messages {status}: {body}"));
+        }
+
+        let msgs: Vec<Value> = resp.json().await
+            .map_err(|e| format!("fetch_messages parse: {e}"))?;
+        Ok(msgs)
+    }
+
+    /// Send a typing indicator — simulates a human thinking before the slash command.
+    /// Discord shows the typing bubble for ~10s.  Returns immediately after the POST.
+    pub async fn send_typing(&self, channel_id: &str) -> Result<(), String> {
+        let url = format!("{API_BASE}/channels/{channel_id}/typing");
+        let resp = self
+            .http
+            .post(&url)
+            .header("Authorization", self.auth_value())
+            .header("User-Agent", USER_AGENT)
+            .header("X-Super-Properties", super_properties())
+            .header("X-Discord-Locale", "en-US")
+            .header("Content-Length", "0")
+            .send()
+            .await
+            .map_err(|e| format!("send_typing: {e}"))?;
+        if resp.status().is_success() || resp.status().as_u16() == 204 {
+            Ok(())
+        } else {
+            Err(format!("send_typing {}", resp.status()))
+        }
+    }
+
+    /// Send an op:3 STATUS_UPDATE over the active gateway connection.
+    /// No-ops silently if no gateway is connected yet.
+    pub async fn send_gateway_msg(&self, msg: WsMessage) -> bool {
+        let guard = self.gw_write_tx.lock().await;
+        if let Some(tx) = guard.as_ref() {
+            tx.send(msg).is_ok()
+        } else {
+            false
         }
     }
 }
