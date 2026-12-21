@@ -717,6 +717,54 @@ impl DiscordClient {
 
         Ok(results)
     }
+
+    /// Fallback scan: search the channel directly for /bump commands.
+    pub async fn scan_bump_bots_channel(
+        &self,
+        channel_id: &str,
+    ) -> Result<Vec<(String, String, String, String)>, String> {
+        let url = format!(
+            "{API_BASE}/channels/{channel_id}/application-commands/search\
+             ?type=1&query=bump&limit=25&include_applications=true"
+        );
+        let resp = self.http.get(&url)
+            .header("Authorization", self.auth_value())
+            .header("User-Agent", USER_AGENT)
+            .header("X-Super-Properties", super_properties())
+            .header("X-Discord-Locale", "en-US")
+            .send().await.map_err(|e| format!("channel scan: {e}"))?;
+
+        if !resp.status().is_success() {
+            return Err(format!("channel scan HTTP {}", resp.status()));
+        }
+        let body: serde_json::Value = resp.json().await
+            .map_err(|e| format!("channel scan parse: {e}"))?;
+
+        let mut names: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        if let Some(apps) = body.get("applications").and_then(|v| v.as_array()) {
+            for app in apps {
+                let id = app.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                let n  = app.get("name").and_then(|v| v.as_str()).unwrap_or("Unknown");
+                if !id.is_empty() { names.insert(id.to_string(), n.to_string()); }
+            }
+        }
+        let mut results: Vec<(String, String, String, String)> = Vec::new();
+        if let Some(cmds) = body.get("application_commands").and_then(|v| v.as_array()) {
+            for cmd in cmds {
+                if cmd.get("name").and_then(|v| v.as_str()) != Some("bump") { continue; }
+                let bot_id  = cmd.get("application_id").and_then(|v| v.as_str()).unwrap_or("");
+                if bot_id.is_empty() { continue; }
+                let name    = names.get(bot_id).cloned().unwrap_or_else(|| format!("Bot {bot_id}"));
+                let cmd_id  = cmd.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let cmd_ver = cmd.get("version").and_then(|v| v.as_str()).unwrap_or("1").to_string();
+                if !results.iter().any(|(id,_,_,_)| id == bot_id) {
+                    results.push((bot_id.to_string(), name, cmd_id, cmd_ver));
+                }
+            }
+        }
+        Ok(results)
+    }
+
     pub async fn send_message(&self, channel_id: &str, content: &str) -> Result<(), String> {
         let url = format!("{API_BASE}/channels/{channel_id}/messages");
         let resp = self

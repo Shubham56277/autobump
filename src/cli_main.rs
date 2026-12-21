@@ -704,8 +704,20 @@ async fn scan_and_cache(
     data_dir: &PathBuf,
 ) -> Vec<DiscoveredBot> {
     println!("[autobump] scanning guild for /bump bots...");
+
+    // Always resolve guild_id fresh from the channel — ignores any cached/wrong value
+    let guild_id = match client.fetch_guild_id().await {
+        Ok(id) => id,
+        Err(e) => {
+            println!("[autobump] could not get guild_id from channel: {e}");
+            println!("[autobump] make sure BUMP_CHANNEL_ID is correct");
+            return Vec::new();
+        }
+    };
+    println!("[autobump] guild_id: {guild_id}");
+
     match client.scan_bump_bots(channel_id).await {
-        Ok(found) => {
+        Ok(found) if !found.is_empty() => {
             let bots: Vec<DiscoveredBot> = found
                 .iter()
                 .map(|(bid, name, cid, cver)| DiscoveredBot {
@@ -718,6 +730,25 @@ async fn scan_and_cache(
             save_discovered(data_dir, &bots);
             println!("[autobump] found {} bots — saved to cache", bots.len());
             bots
+        }
+        Ok(_) => {
+            println!("[autobump] scan returned 0 — trying channel search fallback...");
+            // Fallback: search the channel directly for bump commands
+            match client.scan_bump_bots_channel(channel_id).await {
+                Ok(found) if !found.is_empty() => {
+                    let bots: Vec<DiscoveredBot> = found.iter().map(|(bid, name, cid, cver)| DiscoveredBot {
+                        bot_id: bid.clone(), name: name.clone(),
+                        cmd_id: cid.clone(), cmd_version: cver.clone(),
+                    }).collect();
+                    save_discovered(data_dir, &bots);
+                    println!("[autobump] fallback found {} bots", bots.len());
+                    bots
+                }
+                _ => {
+                    println!("[autobump] both scans returned 0 — check that the bot token is a member of the server");
+                    Vec::new()
+                }
+            }
         }
         Err(e) => {
             println!("[autobump] scan failed: {e}");
