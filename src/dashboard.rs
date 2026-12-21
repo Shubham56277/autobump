@@ -930,6 +930,14 @@ async fn api_save_tokens(State(state): State<AppState>, Json(body): Json<SaveTok
             }
         }
     }
+    // ALSO update autobump_config.json server profiles — CLI bot reads from there
+    let mc_path = crate::server_config::config_path();
+    let mut mc = crate::server_config::MultiConfig::load(&mc_path);
+    for srv in mc.servers.iter_mut() {
+        srv.extra_tokens = merged.clone();
+    }
+    mc.save(&mc_path);
+    tracing::info!("token sync → autobump_config.json: {} server(s) updated", mc.servers.len());
 
     state.restart_tx.notify_one();
     Json(json!({ "ok": true, "total_tokens": 1 + merged.len() })).into_response()
