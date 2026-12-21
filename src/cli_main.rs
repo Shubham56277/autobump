@@ -136,15 +136,23 @@ fn start_background(server: &ServerProfile) -> Result<u32, String> {
         .map_err(|e| e.to_string())?;
 
     // nohup survives SSH disconnect by ignoring SIGHUP
-    let child = std::process::Command::new("nohup")
-        .arg(&exe)
+    // process_group(0) puts it in its own group so Ctrl+C on the CLI doesn't kill it
+    #[allow(unused_mut)]
+    let mut cmd = std::process::Command::new("nohup");
+    cmd.arg(&exe)
         .arg("--run")
         .arg(&server.id)
         .stdout(log_file.try_clone().map_err(|e| e.to_string())?)
         .stderr(log_file)
-        .stdin(std::process::Stdio::null())
-        .spawn()
-        .map_err(|e| format!("spawn failed: {e}"))?;
+        .stdin(std::process::Stdio::null());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0); // new process group — immune to Ctrl+C on parent
+    }
+
+    let child = cmd.spawn().map_err(|e| format!("spawn failed: {e}"))?;
 
     let pid = child.id();
     std::fs::write(&pid_file, pid.to_string()).ok();
