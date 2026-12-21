@@ -148,6 +148,8 @@ struct GatewayState {
     session_id: Option<String>,
     sequence: Option<u64>,
     guild_id: Option<String>,
+    /// The bot's own user ID — set when READY fires.
+    pub own_id: Option<String>,
 }
 
 // ── discord client ─────────────────────────────────────────────────────────────
@@ -180,8 +182,7 @@ impl DiscordClient {
                 session_id: None,
                 sequence: None,
                 // Pre-seed guild_id so fetch_guild_id never makes an API call
-                guild_id: if guild_id.is_empty() { None } else { Some(guild_id.to_string()) },
-            })),
+                guild_id: if guild_id.is_empty() { None } else { Some(guild_id.to_string()) }, own_id: None, })),
         }
     }
 
@@ -330,8 +331,15 @@ impl DiscordClient {
                                             .and_then(|u| u.get("username"))
                                             .and_then(Value::as_str)
                                             .unwrap_or("unknown");
+                                        let own_id = d.get("user")
+                                            .and_then(|u| u.get("id"))
+                                            .and_then(Value::as_str)
+                                            .unwrap_or("")
+                                            .to_string();
                                         tracing::info!("logged in as {user}");
-                                        gw_state.write().await.session_id = Some(sid);
+                                        let mut gs = gw_state.write().await;
+                                        gs.session_id = Some(sid);
+                                        if !own_id.is_empty() { gs.own_id = Some(own_id); }
                                     }
                                 }
                                 "MESSAGE_CREATE" | "MESSAGE_UPDATE" => {
@@ -343,6 +351,8 @@ impl DiscordClient {
                                             .and_then(|a| a.get("id"))
                                             .and_then(Value::as_str)
                                             .unwrap_or("");
+                                        // Forward ALL messages from the channel
+                                        // (bump handler filters by bot_id, command handler filters by mention)
                                         if ch == channel_id && !author.is_empty() {
                                             let _ = msg_tx
                                                 .send(IncomingMessage {
@@ -716,6 +726,34 @@ impl DiscordClient {
         }
 
         Ok(results)
+    }
+
+    /// Get the bot's own user ID (available after READY).
+    pub async fn get_own_id(&self) -> Option<String> {
+        self.gateway_state.read().await.own_id.clone()
+    }
+
+    /// Send a raw JSON payload to the messages endpoint (used for replies with message_reference).
+    pub async fn send_message_payload(&self, url: &str, payload: serde_json::Value) -> Result<(), String> {
+        let resp = self
+            .http
+            .post(url)
+            .header("Authorization", self.auth_value())
+            .header("User-Agent", USER_AGENT)
+            .header("X-Super-Properties", super_properties())
+            .header("X-Discord-Locale", "en-US")
+            .header("Content-Type", "application/json")
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("send_message_payload: {e}"))?;
+        if resp.status().is_success() || resp.status().as_u16() == 204 {
+            Ok(())
+        } else {
+            let s = resp.status();
+            let b = resp.text().await.unwrap_or_default();
+            Err(format!("send_message_payload {s}: {b}"))
+        }
     }
 
     /// Fallback scan: search the channel directly for /bump commands.

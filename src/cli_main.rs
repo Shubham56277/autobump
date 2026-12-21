@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
 use discord_autobump::bump_manager::BumpManager;
+use discord_autobump::commands::{self, BumpControl, CommandContext, OwnerList};
 use discord_autobump::config;
 use discord_autobump::discord::DiscordClient;
 use discord_autobump::response_detector::{DetectionKind, detect};
@@ -779,6 +780,7 @@ fn random_vent() -> &'static str {
 
 async fn bump_loop_headless(profile: ServerProfile) {
     use discord_autobump::settings::SettingsStore;
+    use base64::Engine;
 
     let data_dir = base_dir().join(format!("autobump_data_{}", &profile.id[..8_usize.min(profile.id.len())]));
     std::fs::create_dir_all(&data_dir).ok();
@@ -833,6 +835,76 @@ async fn bump_loop_headless(profile: ServerProfile) {
     tokio::time::sleep(Duration::from_secs(8)).await;
     println!("[autobump] gateway ready");
 
+    // Get own user ID (for command detection)
+    let own_id = gw.get_own_id().await.unwrap_or_else(|| {
+        // Fallback: decode from token (first segment is base64 of user_id)
+        let first = profile.token.split('.').next().unwrap_or("");
+        String::from_utf8(
+            base64::engine::general_purpose::STANDARD_NO_PAD
+                .decode(first).unwrap_or_default()
+        ).unwrap_or_default()
+    });
+    println!("[autobump] own id: {}", if own_id.is_empty() { "unknown" } else { &own_id });
+
+    // bump control channel — commands send Start/Stop here
+    let (bump_ctrl_tx, mut bump_ctrl_rx) =
+        tokio::sync::watch::channel(BumpControl::Start);
+
+    // Command handler task — listens for @bot mentions in the channel
+    {
+        let gw_cmd = gw.clone();
+        let store_cmd = store.clone();
+        let data_dir_cmd = data_dir.clone();
+        let channel_id_cmd = profile.bump_channel_id.clone();
+        let ctrl_tx = bump_ctrl_tx.clone();
+        let own_id_cmd = own_id.clone();
+        let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::channel::<discord_autobump::discord::IncomingMessage>(64);
+        // Share the gateway message stream: clone gateway client for cmd listener
+        let gw_cmd2 = gw.clone();
+        let cmd_tx2 = cmd_tx.clone();
+        // We use a separate gateway connection for command listening so it doesn't
+        // interfere with bump response detection
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = gw_cmd2.connect_gateway(cmd_tx2.clone()).await {
+                    tracing::debug!("cmd gateway: {e}");
+                }
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        });
+
+        tokio::spawn(async move {
+            while let Some(msg) = cmd_rx.recv().await {
+                // Extract message content
+                let content = msg.raw.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                let msg_id  = msg.raw.get("id").and_then(|v| v.as_str()).unwrap_or("");
+
+                // Skip own messages and empty content
+                if msg.author_id == own_id_cmd || content.is_empty() || msg_id.is_empty() {
+                    continue;
+                }
+
+                // Parse command (must start with @bot mention)
+                let cmd = match commands::parse(content, &own_id_cmd) {
+                    Some(c) => c,
+                    None => continue,
+                };
+
+                let is_running = *ctrl_tx.borrow() == BumpControl::Start;
+                let ctx = CommandContext {
+                    data_dir:   &data_dir_cmd,
+                    store:      &store_cmd,
+                    client:     &gw_cmd,
+                    channel_id: &channel_id_cmd,
+                    msg_id,
+                    bump_ctrl:  &ctrl_tx,
+                    is_running,
+                };
+                commands::execute(cmd, &msg.author_id, &ctx).await;
+            }
+        });
+    }
+
     // Load or scan discovered bots (once at startup, cached to disk)
     let mut discovered = match load_discovered(&data_dir) {
         Some(bots) if !bots.is_empty() => {
@@ -881,6 +953,16 @@ async fn bump_loop_headless(profile: ServerProfile) {
                 _ = tokio::time::sleep(Duration::ZERO) => {}
             }
             if hit { break 'outer; }
+        }
+
+        // Respect start/stop command
+        if *bump_ctrl_rx.borrow() == BumpControl::Stop {
+            println!("[autobump] paused by command — waiting for start...");
+            loop {
+                bump_ctrl_rx.changed().await.ok();
+                if *bump_ctrl_rx.borrow() == BumpControl::Start { break; }
+            }
+            println!("[autobump] resuming...");
         }
 
         let cfg = store.load().await;
