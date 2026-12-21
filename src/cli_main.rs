@@ -780,7 +780,7 @@ async fn bump_loop_headless(profile: ServerProfile) {
     use discord_autobump::settings::SettingsStore;
     use base64::Engine;
 
-    let data_dir = base_dir().join(format!("autobump_data_{}", &profile.id[..8_usize.min(profile.id.len())]));
+    let data_dir = base_dir().join(format!("autobump_data_{}", profile.id));
     std::fs::create_dir_all(&data_dir).ok();
 
     let store = SettingsStore::open(&data_dir);
