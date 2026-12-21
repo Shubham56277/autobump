@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AutoBump</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#07080b;--s:#0f1117;--b:#1c2030;--t:#dde4f0;--m:#7a85a0;--d:#2e3650;--blue:#4d8ef5;--green:#2ecc89}
+html,body{background:var(--bg);color:var(--t);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center}
+.box{text-align:center;padding:40px 32px;max-width:380px;width:100%}
+.logo{font-size:2rem;font-weight:900;letter-spacing:-.02em;margin-bottom:8px}
+.logo span{color:var(--blue)}
+.sub{color:var(--m);font-size:.88rem;margin-bottom:32px;line-height:1.6}
+.status{background:var(--s);border:1px solid var(--b);border-radius:10px;padding:16px;margin-bottom:24px;font-size:.82rem}
+.status-row{display:flex;align-items:center;justify-content:space-between;padding:4px 0}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);flex-shrink:0}
+.dot.off{background:#e05252;box-shadow:0 0 8px #e05252}
+.enter{display:block;width:100%;background:var(--blue);color:#fff;border:none;padding:13px;border-radius:8px;font-size:.92rem;font-weight:700;cursor:pointer;text-decoration:none;letter-spacing:.01em}
+.enter:hover{filter:brightness(1.1)}
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="logo">Auto<span>Bump</span></div>
+  <div class="sub">Discord selfbot bumper with humanizer, multi-token rotation and live dashboard.</div>
+  <div class="status" id="status">
+    <div class="status-row"><span>Bot status</span><div class="dot off" id="dot"></div></div>
+    <div class="status-row"><span>Bots ready</span><span id="ready" style="color:var(--green)">—</span></div>
+    <div class="status-row"><span>Total bumps</span><span id="bumps">—</span></div>
+  </div>
+  <a class="enter" href="/admin">Open Dashboard</a>
+</div>
+<script>
+(async()=>{
+  try{
+    const s=await(await fetch('/api/status')).json();
+    if(s.ok){
+      const svcs=s.services||[];
+      document.getElementById('dot').classList.remove('off');
+      document.getElementById('ready').textContent=svcs.filter(x=>x.ready).length+'/'+svcs.length;
+      document.getElementById('bumps').textContent=svcs.reduce((a,x)=>a+(x.totalBumps||0),0);
+    }
+  }catch(_){}
+})();
+</script>
+</body>
+</html>

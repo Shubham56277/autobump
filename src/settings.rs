@@ -35,6 +35,9 @@ pub struct Settings {
     pub extra_services: Vec<BumpService>,
     #[serde(rename = "BUMP_STATE")]
     pub bump_state: serde_json::Map<String, serde_json::Value>,
+    /// Bot IDs that are toggled OFF by the user
+    #[serde(rename = "DISABLED_BOTS", default)]
+    pub disabled_bots: Vec<String>,
     /// Additional selfbot tokens for round-robin humanizer rotation.
     /// Combined with user_token for a full pool: [user_token, extra_tokens...]
     #[serde(rename = "EXTRA_TOKENS", default)]
@@ -83,6 +86,7 @@ impl Default for Settings {
                 .unwrap_or(false),
             extra_services: Vec::new(),
             bump_state: serde_json::Map::new(),
+            disabled_bots: Vec::new(),
             token_kind: "raw".into(),
             extra_tokens: Vec::new(),
             human_min_delay_s: 60,
@@ -177,6 +181,9 @@ impl SettingsStore {
         if let Some(v) = patch.extra_tokens {
             s.extra_tokens = v;
         }
+        if let Some(v) = patch.disabled_bots {
+            s.disabled_bots = v;
+        }
         if let Some(v) = patch.human_min_delay_s {
             s.human_min_delay_s = v;
         }
@@ -232,6 +239,7 @@ pub struct SettingsPatch {
     /// Never set to "bearer" via this path — bearer tokens go through set_live_token.
     pub token_kind: Option<String>,
     pub extra_tokens: Option<Vec<String>>,
+    pub disabled_bots: Option<Vec<String>>,
     pub human_min_delay_s: Option<u64>,
     pub human_jitter_s: Option<u64>,
     pub human_messages: Option<bool>,

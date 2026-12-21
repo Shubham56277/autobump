@@ -47,6 +47,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/bots", get(api_get_bots))
         .route("/api/bots/add", post(api_add_bot))
         .route("/api/bots/remove", post(api_remove_bot))
+        .route("/api/bots/toggle", post(api_toggle_bot))
         .route("/api/send-message", post(api_send_message))
         .route("/api/scan-bots",    post(api_scan_bots))
         .route("/api/tokens",       get(api_get_tokens).post(api_save_tokens))
@@ -305,10 +306,10 @@ async fn api_get_bots(
             name: s.name,
             command: s.command,
             is_extra: !static_ids.contains(&s.bot_id),
-            bot_id: s.bot_id,
+            bot_id: s.bot_id.clone(),
         })
         .collect();
-    Json(json!({ "ok": true, "bots": bots })).into_response()
+    Json(json!({ "ok": true, "bots": bots, "disabled": cfg.disabled_bots })).into_response()
 }
 
 #[derive(Deserialize)]
@@ -484,6 +485,29 @@ async fn auth_extract(State(state): State<AppState>, Json(body): Json<AuthBody>)
         )
             .into_response(),
     }
+}
+
+// ── bot toggle ─────────────────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+struct ToggleBotBody {
+    bot_id: String,
+    enabled: bool,
+}
+
+async fn api_toggle_bot(State(state): State<AppState>, Json(body): Json<ToggleBotBody>) -> Response {
+    let cfg = state.settings.load().await;
+    let mut disabled = cfg.disabled_bots.clone();
+    if body.enabled {
+        disabled.retain(|id| id != &body.bot_id);
+    } else if !disabled.contains(&body.bot_id) {
+        disabled.push(body.bot_id.clone());
+    }
+    state.settings.save(crate::settings::SettingsPatch {
+        disabled_bots: Some(disabled),
+        ..Default::default()
+    }).await;
+    Json(json!({ "ok": true })).into_response()
 }
 
 // ── scan bots ──────────────────────────────────────────────────────────────────
@@ -994,5 +1018,5 @@ async fn page_admin() -> Html<&'static str> {
 // ── embedded HTML ──────────────────────────────────────────────────────────────
 // Same dark-themed UI as the Node version — identical CSS/JS.
 
-const DASHBOARD_HTML: &str = include_str!("../templates/dashboard.html");
-const ADMIN_HTML: &str = include_str!("../templates/admin.html");
+const DASHBOARD_HTML: &str = include_str!("../templates/index.html");
+const ADMIN_HTML: &str     = include_str!("../templates/admin.html");

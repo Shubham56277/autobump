@@ -199,7 +199,9 @@ async fn run_bump_round(
 ) {
     let cfg = store.load().await;
     let services = config::all_services(&cfg.extra_services);
-    let active: Vec<_> = services.iter().filter(|s| !s.bot_id.is_empty()).collect();
+    let active: Vec<_> = services.iter().filter(|s| {
+        !s.bot_id.is_empty() && !cfg.disabled_bots.contains(&s.bot_id)
+    }).collect();
     let token_pool = build_token_pool(&cfg);
 
     if token_pool.is_empty() {
