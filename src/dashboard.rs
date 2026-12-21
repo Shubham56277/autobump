@@ -690,21 +690,47 @@ struct UpdateServerBody {
     round_cooldown_min: Option<u64>,
 }
 
-async fn api_update_server(AxumPath(id): AxumPath<String>, Json(body): Json<UpdateServerBody>) -> Response {
+async fn api_update_server(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(body): Json<UpdateServerBody>,
+) -> Response {
     let mut mc = load_mc();
     match mc.get_mut(&id) {
         Some(s) => {
             if let Some(v) = body.name               { s.name = v; }
-            if let Some(v) = body.guild_id           { s.guild_id = v; }
-            if let Some(v) = body.bump_channel_id    { s.bump_channel_id = v; }
-            if let Some(v) = body.token              { if !v.is_empty() { s.token = v; } }
+            if let Some(v) = body.guild_id           { s.guild_id = v.trim().to_string(); }
+            if let Some(v) = body.bump_channel_id    { s.bump_channel_id = v.trim().to_string(); }
+            if let Some(v) = body.token              { if !v.trim().is_empty() { s.token = v.trim().to_string(); } }
             if let Some(v) = body.human_min_delay_s  { s.human_min_delay_s = v; }
             if let Some(v) = body.human_jitter_s     { s.human_jitter_s = v; }
             if let Some(v) = body.human_messages     { s.human_messages = v; }
             if let Some(v) = body.human_msg_interval_min { s.human_msg_interval_min = v; }
             if let Some(v) = body.round_cooldown_min { s.round_cooldown_min = v; }
             save_mc(&mc);
-            Json(json!({ "ok": true })).into_response()
+
+            // Always sync to live settings so the running bot picks up changes immediately
+            let s = mc.get(&id).unwrap();
+            if !s.token.is_empty() {
+                state.settings.set_live_token(s.token.clone(), "raw".into()).await;
+            }
+            state.settings.save(crate::settings::SettingsPatch {
+                bump_channel_id:        Some(s.bump_channel_id.clone()),
+                guild_id:               Some(s.guild_id.clone()),
+                extra_tokens:           Some(s.extra_tokens.clone()),
+                human_min_delay_s:      Some(s.human_min_delay_s),
+                human_jitter_s:         Some(s.human_jitter_s),
+                human_messages:         Some(s.human_messages),
+                human_msg_interval_min: Some(s.human_msg_interval_min),
+                round_cooldown_min:     Some(s.round_cooldown_min),
+                disabled_bots:          Some(s.disabled_bots.clone()),
+                extra_services:         Some(s.extra_services.clone()),
+                ..Default::default()
+            }).await;
+            // Restart bot to apply changes
+            state.restart_tx.notify_one();
+
+            Json(json!({ "ok": true, "message": "saved and applied" })).into_response()
         }
         None => (StatusCode::NOT_FOUND, Json(json!({"error":"server not found"}))).into_response(),
     }

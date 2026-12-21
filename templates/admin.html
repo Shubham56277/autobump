@@ -197,6 +197,7 @@ input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);bo
     </div>
     <div class="topbar-right">
       <button class="btn bg btn-sm" onclick="initAll()">↺</button>
+      <button class="btn bb btn-sm" onclick="restartBot()">⟳ Restart</button>
       <button class="btn ba btn-sm" onclick="activateThisServer()">▶ Activate</button>
     </div>
   </div>
@@ -517,7 +518,12 @@ async function saveHumanizer(){
 }
 async function activateThisServer(){
   const d=await api(`/api/servers/${SRV_ID}/activate`,'POST',{});
-  sa('topAlert',d.ok?'ok':'err',d.ok?d.message||'Activated!':d.error||'Failed');
+  if(d.ok){sa('topAlert','ok','✅ '+esc(d.message||'Activated — bot restarting'));}
+  else sa('topAlert','err',d.error||'Activate failed');
+}
+async function restartBot(){
+  const d=await api('/api/restart','POST',{password:'public'});
+  sa('topAlert',d.ok?'ok':'err',d.ok?'Bot restarting...':d.error||'Failed');
 }
 async function addTok(){
   const t=$id('newTok')?.value.trim();
