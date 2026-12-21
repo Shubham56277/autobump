@@ -714,7 +714,7 @@ async fn api_update_server(
             if !s.token.is_empty() {
                 state.settings.set_live_token(s.token.clone(), "raw".into()).await;
             }
-            state.settings.save(crate::settings::SettingsPatch {
+            let patch = crate::settings::SettingsPatch {
                 bump_channel_id:        Some(s.bump_channel_id.clone()),
                 guild_id:               Some(s.guild_id.clone()),
                 extra_tokens:           Some(s.extra_tokens.clone()),
@@ -725,9 +725,19 @@ async fn api_update_server(
                 round_cooldown_min:     Some(s.round_cooldown_min),
                 disabled_bots:          Some(s.disabled_bots.clone()),
                 extra_services:         Some(s.extra_services.clone()),
+                user_token:             if !s.token.is_empty() { Some(s.token.clone()) } else { None },
                 ..Default::default()
-            }).await;
-            // Restart bot to apply changes
+            };
+            // Update main settings.json (web server bot)
+            state.settings.save(patch.clone()).await;
+            // Also update the CLI bot's data directory settings
+            let cli_data_dir = std::env::current_dir()
+                .unwrap_or_else(|_| std::path::PathBuf::from("."))
+                .join(format!("autobump_data_{}", id));
+            if cli_data_dir.exists() {
+                let cli_store = crate::settings::SettingsStore::open(&cli_data_dir);
+                cli_store.save(patch).await;
+            }
             state.restart_tx.notify_one();
 
             Json(json!({ "ok": true, "message": "saved and applied" })).into_response()

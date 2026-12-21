@@ -223,7 +223,7 @@ impl SettingsStore {
 }
 
 /// Partial update — `None` fields are left unchanged.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, Clone)]
 pub struct SettingsPatch {
     pub user_token: Option<String>,
     pub bump_channel_id: Option<String>,
