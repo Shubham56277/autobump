@@ -50,6 +50,14 @@ pub fn router(state: AppState) -> Router {
         .route("/api/bots/toggle", post(api_toggle_bot))
         .route("/api/send-message", post(api_send_message))
         .route("/api/scan-bots",    post(api_scan_bots))
+        .route("/api/servers",              get(api_list_servers).post(api_create_server))
+        .route("/api/servers/:id",          get(api_get_server).put(api_update_server).delete(api_delete_server))
+        .route("/api/servers",              get(api_list_servers).post(api_create_server))
+        .route("/api/servers/:id",          get(api_get_server).put(api_update_server).delete(api_delete_server))
+        .route("/api/servers/:id/activate", post(api_activate_server))
+        .route("/api/servers/:id/bots/add", post(api_server_add_bot))
+        .route("/api/servers/:id/bots/toggle", post(api_server_toggle_bot))
+        .route("/api/servers/:id/bots/remove", post(api_server_remove_bot))
         .route("/api/tokens",       get(api_get_tokens).post(api_save_tokens))
         // Token management
         .route("/auth/discord-login", post(auth_discord_login))
@@ -594,7 +602,212 @@ struct SendMessageBody {
     content: String,
 }
 
-// ── token management ──────────────────────────────────────────────────────────
+// ── multi-server management ───────────────────────────────────────────────────
+
+use crate::server_config::{MultiConfig, ServerProfile as SrvProfile, config_path, new_id};
+use axum::extract::Path as AxumPath;
+
+fn load_mc() -> MultiConfig { MultiConfig::load(&config_path()) }
+fn save_mc(mc: &MultiConfig) { mc.save(&config_path()); }
+
+/// Mask token for display: show first 10 and last 6 chars
+fn mask_token(t: &str) -> String {
+    if t.len() > 16 { format!("{}…{}", &t[..10], &t[t.len()-6..]) } else { "***".into() }
+}
+
+async fn api_list_servers() -> Json<serde_json::Value> {
+    let mc = load_mc();
+    let list: Vec<serde_json::Value> = mc.servers.iter().map(|s| json!({
+        "id": s.id,
+        "name": s.name,
+        "guild_id": s.guild_id,
+        "bump_channel_id": s.bump_channel_id,
+        "token_masked": mask_token(&s.token),
+        "has_token": !s.token.is_empty(),
+        "extra_tokens": s.extra_tokens.len(),
+        "human_min_delay_s": s.human_min_delay_s,
+        "human_jitter_s": s.human_jitter_s,
+        "human_messages": s.human_messages,
+        "human_msg_interval_min": s.human_msg_interval_min,
+        "round_cooldown_min": s.round_cooldown_min,
+        "disabled_bots": s.disabled_bots,
+        "extra_services_count": s.extra_services.len(),
+    })).collect();
+    Json(json!({ "ok": true, "servers": list }))
+}
+
+#[derive(Deserialize)]
+struct CreateServerBody {
+    name: String,
+    guild_id: String,
+    bump_channel_id: String,
+    token: String,
+}
+
+async fn api_create_server(Json(body): Json<CreateServerBody>) -> Response {
+    if body.name.is_empty() || body.token.is_empty() || body.bump_channel_id.is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error":"name, token and bump_channel_id required"}))).into_response();
+    }
+    let mut mc = load_mc();
+    let id = new_id();
+    mc.servers.push(SrvProfile {
+        id: id.clone(),
+        name: body.name,
+        token: body.token,
+        guild_id: body.guild_id,
+        bump_channel_id: body.bump_channel_id,
+        ..Default::default()
+    });
+    save_mc(&mc);
+    Json(json!({ "ok": true, "id": id })).into_response()
+}
+
+async fn api_get_server(AxumPath(id): AxumPath<String>) -> Response {
+    let mc = load_mc();
+    match mc.get(&id) {
+        Some(s) => Json(json!({
+            "ok": true,
+            "id": s.id, "name": s.name,
+            "guild_id": s.guild_id, "bump_channel_id": s.bump_channel_id,
+            "token_masked": mask_token(&s.token), "has_token": !s.token.is_empty(),
+            "extra_tokens": s.extra_tokens.len(),
+            "human_min_delay_s": s.human_min_delay_s,
+            "human_jitter_s": s.human_jitter_s,
+            "human_messages": s.human_messages,
+            "human_msg_interval_min": s.human_msg_interval_min,
+            "round_cooldown_min": s.round_cooldown_min,
+            "disabled_bots": s.disabled_bots,
+            "extra_services": s.extra_services.iter().map(|b| json!({"id":b.id,"name":b.name,"bot_id":b.bot_id,"is_extra":b.is_extra})).collect::<Vec<_>>(),
+        })).into_response(),
+        None => (StatusCode::NOT_FOUND, Json(json!({"error":"server not found"}))).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct UpdateServerBody {
+    name: Option<String>,
+    guild_id: Option<String>,
+    bump_channel_id: Option<String>,
+    token: Option<String>,
+    human_min_delay_s: Option<u64>,
+    human_jitter_s: Option<u64>,
+    human_messages: Option<bool>,
+    human_msg_interval_min: Option<u64>,
+    round_cooldown_min: Option<u64>,
+}
+
+async fn api_update_server(AxumPath(id): AxumPath<String>, Json(body): Json<UpdateServerBody>) -> Response {
+    let mut mc = load_mc();
+    match mc.get_mut(&id) {
+        Some(s) => {
+            if let Some(v) = body.name               { s.name = v; }
+            if let Some(v) = body.guild_id           { s.guild_id = v; }
+            if let Some(v) = body.bump_channel_id    { s.bump_channel_id = v; }
+            if let Some(v) = body.token              { if !v.is_empty() { s.token = v; } }
+            if let Some(v) = body.human_min_delay_s  { s.human_min_delay_s = v; }
+            if let Some(v) = body.human_jitter_s     { s.human_jitter_s = v; }
+            if let Some(v) = body.human_messages     { s.human_messages = v; }
+            if let Some(v) = body.human_msg_interval_min { s.human_msg_interval_min = v; }
+            if let Some(v) = body.round_cooldown_min { s.round_cooldown_min = v; }
+            save_mc(&mc);
+            Json(json!({ "ok": true })).into_response()
+        }
+        None => (StatusCode::NOT_FOUND, Json(json!({"error":"server not found"}))).into_response(),
+    }
+}
+
+async fn api_delete_server(AxumPath(id): AxumPath<String>) -> Response {
+    let mut mc = load_mc();
+    let before = mc.servers.len();
+    mc.servers.retain(|s| s.id != id);
+    if mc.servers.len() == before {
+        return (StatusCode::NOT_FOUND, Json(json!({"error":"server not found"}))).into_response();
+    }
+    save_mc(&mc);
+    Json(json!({ "ok": true })).into_response()
+}
+
+/// Activate a server — copy its config into settings.json and restart bot
+async fn api_activate_server(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let mc = load_mc();
+    let Some(s) = mc.get(&id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({"error":"server not found"}))).into_response();
+    };
+    state.settings.set_live_token(s.token.clone(), "raw".into()).await;
+    state.settings.save(crate::settings::SettingsPatch {
+        bump_channel_id:        Some(s.bump_channel_id.clone()),
+        guild_id:               Some(s.guild_id.clone()),
+        extra_tokens:           Some(s.extra_tokens.clone()),
+        human_min_delay_s:      Some(s.human_min_delay_s),
+        human_jitter_s:         Some(s.human_jitter_s),
+        human_messages:         Some(s.human_messages),
+        human_msg_interval_min: Some(s.human_msg_interval_min),
+        round_cooldown_min:     Some(s.round_cooldown_min),
+        disabled_bots:          Some(s.disabled_bots.clone()),
+        extra_services:         Some(s.extra_services.clone()),
+        user_token:             Some(s.token.clone()),
+        ..Default::default()
+    }).await;
+    state.restart_tx.notify_one();
+    Json(json!({ "ok": true, "message": format!("Activated '{}' — bot restarting", s.name) })).into_response()
+}
+
+#[derive(Deserialize)]
+struct SrvBotBody { bot_id: String }
+
+async fn api_server_add_bot(AxumPath(id): AxumPath<String>, Json(body): Json<SrvBotBody>) -> Response {
+    let mut mc = load_mc();
+    let Some(srv) = mc.get_mut(&id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({"error":"server not found"}))).into_response();
+    };
+    if body.bot_id.len() < 17 {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error":"invalid bot id"}))).into_response();
+    }
+    if srv.extra_services.iter().any(|s| s.bot_id == body.bot_id) {
+        return Json(json!({"error":"already in list"})).into_response();
+    }
+    srv.extra_services.push(crate::config::BumpService {
+        id: format!("extra_{}", body.bot_id),
+        name: format!("Bot {}", body.bot_id),
+        bot_id: body.bot_id.clone(),
+        command: "bump".into(),
+        success_patterns: vec!["bumped".into(), "successfully bumped".into()],
+        cooldown_patterns: vec!["please wait".into(), "cooldown".into(), "try again".into()],
+        is_extra: true,
+    });
+    save_mc(&mc);
+    Json(json!({ "ok": true })).into_response()
+}
+
+#[derive(Deserialize)]
+struct SrvToggleBody { bot_id: String, enabled: bool }
+
+async fn api_server_toggle_bot(AxumPath(id): AxumPath<String>, Json(body): Json<SrvToggleBody>) -> Response {
+    let mut mc = load_mc();
+    let Some(srv) = mc.get_mut(&id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({"error":"server not found"}))).into_response();
+    };
+    if body.enabled {
+        srv.disabled_bots.retain(|b| b != &body.bot_id);
+    } else if !srv.disabled_bots.contains(&body.bot_id) {
+        srv.disabled_bots.push(body.bot_id.clone());
+    }
+    save_mc(&mc);
+    Json(json!({ "ok": true })).into_response()
+}
+
+async fn api_server_remove_bot(AxumPath(id): AxumPath<String>, Json(body): Json<SrvBotBody>) -> Response {
+    let mut mc = load_mc();
+    let Some(srv) = mc.get_mut(&id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({"error":"server not found"}))).into_response();
+    };
+    srv.extra_services.retain(|s| s.bot_id != body.bot_id);
+    save_mc(&mc);
+    Json(json!({ "ok": true })).into_response()
+}
 
 async fn api_get_tokens(State(state): State<AppState>) -> Json<serde_json::Value> {
     let cfg = state.settings.load().await;

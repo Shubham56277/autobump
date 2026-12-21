@@ -5,5 +5,6 @@ pub mod commands;
 pub mod config;
 pub mod discord;
 pub mod response_detector;
+pub mod server_config;
 pub mod settings;
 pub mod token_extractor;

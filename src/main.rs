@@ -8,6 +8,7 @@ mod response_detector;
 mod settings;
 mod auth;
 mod token_extractor;
+mod server_config;
 
 use std::path::PathBuf;
 use std::sync::Arc;

@@ -2,61 +2,262 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AutoBump</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
+<title>AutoBump — Servers</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#212121;--s:#171717;--c:#2f2f2f;--b:rgba(255,255,255,.08);
-  --t:#ececec;--m:#8e8ea0;--d:#565869;
-  --accent:#10a37f;--blue:#3b82f6;--red:#ef4444;--y:#f59e0b;
-  --accent-bg:rgba(16,163,127,.12);--blue-bg:rgba(59,130,246,.12)
-}
-html,body{background:var(--bg);color:var(--t);font-family:'Inter',system-ui,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;font-size:14px}
-.hero{text-align:center;padding:48px 32px;max-width:420px;width:100%}
-.logo{font-size:2.4rem;font-weight:800;letter-spacing:-.04em;margin-bottom:12px}
-.logo span{background:linear-gradient(135deg,var(--accent),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
-.desc{color:var(--m);font-size:.9rem;line-height:1.65;margin-bottom:36px}
-.stat-row{display:flex;gap:10px;margin-bottom:32px}
-.s-card{flex:1;background:var(--c);border:1px solid var(--b);border-radius:12px;padding:16px;text-align:center}
-.s-val{font-size:1.6rem;font-weight:700;line-height:1}
-.s-val.green{color:var(--accent)}
-.s-label{font-size:.7rem;color:var(--m);margin-top:5px;font-weight:500;letter-spacing:.02em}
-.cta{display:flex;flex-direction:column;gap:10px}
-.btn-enter{display:block;background:var(--accent);color:#fff;border:none;padding:14px;border-radius:12px;font-size:.9rem;font-weight:600;cursor:pointer;text-decoration:none;font-family:'Inter',system-ui,sans-serif;letter-spacing:.01em;transition:.15s}
-.btn-enter:hover{background:#0d9268;transform:translateY(-1px)}
-.note{font-size:.72rem;color:var(--d);margin-top:4px}
+:root{--bg:#212121;--s:#171717;--c:#2f2f2f;--b:rgba(255,255,255,.08);--t:#ececec;--m:#8e8ea0;--d:#4b4b63;--accent:#10a37f;--blue:#3b82f6;--red:#ef4444;--y:#f59e0b;--r:12px}
+html,body{background:var(--bg);color:var(--t);font-family:'Inter',system-ui,sans-serif;min-height:100vh;font-size:14px}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:4px}
+header{background:var(--s);border-bottom:1px solid var(--b);height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:10}
+.logo{font-weight:800;font-size:.95rem;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+.logo-icon{width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--blue));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.75rem}
+.wrap{max-width:860px;margin:0 auto;padding:32px 20px}
+.page-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+.page-header h1{font-size:1.3rem;font-weight:700;letter-spacing:-.02em}
+.page-header p{font-size:.8rem;color:var(--m);margin-top:3px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:8px;font-size:.8rem;font-weight:600;cursor:pointer;border:none;font-family:'Inter',system-ui,sans-serif;transition:.15s}
+.btn-accent{background:var(--accent);color:#fff}.btn-accent:hover{background:#0d9268}
+.btn-ghost{background:rgba(255,255,255,.06);color:var(--t);border:1px solid var(--b)}.btn-ghost:hover{background:rgba(255,255,255,.1)}
+.btn-blue{background:var(--blue);color:#fff}.btn-blue:hover{background:#2563eb}
+.btn-sm{padding:6px 12px;font-size:.75rem}
+.btn-danger{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2)}.btn-danger:hover{background:rgba(239,68,68,.18)}
+/* Server grid */
+.server-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-bottom:24px}
+.server-card{background:var(--s);border:1px solid var(--b);border-radius:var(--r);padding:20px;cursor:pointer;transition:.2s;position:relative;overflow:hidden}
+.server-card:hover{border-color:rgba(255,255,255,.18);transform:translateY(-3px);box-shadow:0 8px 32px rgba(0,0,0,.4)}
+.server-card.active-server{border-color:rgba(16,163,127,.4)}
+.server-card.active-server::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),var(--blue))}
+.server-name{font-weight:700;font-size:.92rem;margin-bottom:5px}
+.server-meta{font-size:.72rem;color:var(--m);line-height:1.6;font-family:monospace}
+.server-badges{display:flex;gap:5px;margin-top:10px;flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:20px;font-size:.67rem;font-weight:600}
+.bg{background:rgba(16,163,127,.1);color:var(--accent)}
+.bb{background:rgba(59,130,246,.1);color:var(--blue)}
+.by{background:rgba(245,158,11,.1);color:var(--y)}
+.server-actions{display:flex;gap:7px;margin-top:14px;padding-top:14px;border-top:1px solid var(--b)}
+/* Add server card */
+.add-card{background:transparent;border:2px dashed rgba(255,255,255,.1);border-radius:var(--r);padding:28px 20px;cursor:pointer;transition:.2s;text-align:center;min-height:160px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--m)}
+.add-card:hover{border-color:rgba(255,255,255,.25);color:var(--t);background:rgba(255,255,255,.03)}
+.add-icon{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;font-size:1.3rem}
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;animation:fadeIn .15s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal{background:var(--s);border:1px solid var(--b);border-radius:16px;padding:28px;width:100%;max-width:460px;box-shadow:0 24px 64px rgba(0,0,0,.5);animation:slideUp .2s ease}
+@keyframes slideUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.modal-title{font-size:1rem;font-weight:700;margin-bottom:20px;display:flex;align-items:center;gap:8px}
+.step-indicator{display:flex;gap:6px;margin-bottom:24px}
+.step-dot{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.1);transition:.3s}
+.step-dot.done{background:var(--accent)}
+.step-dot.active{background:var(--blue)}
+.step-title{font-size:.8rem;color:var(--m);margin-bottom:16px;line-height:1.5}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:.72rem;color:var(--m);font-weight:500;margin-bottom:6px}
+.field .hint{font-size:.68rem;color:var(--d);margin-top:5px}
+input[type=text],input[type=password]{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--b);color:var(--t);padding:10px 13px;border-radius:8px;font-size:.83rem;font-family:'Inter',system-ui,sans-serif;outline:none;transition:.15s}
+input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);box-shadow:0 0 0 3px rgba(16,163,127,.08)}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:62px}
+.pw-eye{position:absolute;right:9px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.08);border:none;color:var(--m);padding:3px 9px;border-radius:5px;cursor:pointer;font-size:.68rem;font-family:'Inter',sans-serif;transition:.12s}
+.pw-eye:hover{color:var(--t)}
+.modal-footer{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+.alert{padding:10px 13px;border-radius:8px;font-size:.8rem;margin-bottom:12px}
+.a-err{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2)}
+.a-ok{background:rgba(16,163,127,.1);color:var(--accent);border:1px solid rgba(16,163,127,.2)}
+.empty-state{text-align:center;padding:60px 20px;color:var(--m)}
+.empty-icon{font-size:3rem;margin-bottom:12px}
 </style>
 </head>
 <body>
-<div class="hero">
-  <div class="logo">Auto<span>Bump</span></div>
-  <div class="desc">Multi-server Discord selfbot bumper with humanizer, token rotation, and real-time monitoring.</div>
-  <div class="stat-row">
-    <div class="s-card"><div class="s-val green" id="sv-ready">—</div><div class="s-label">Bots Ready</div></div>
-    <div class="s-card"><div class="s-val" id="sv-bumps">—</div><div class="s-label">Total Bumps</div></div>
-    <div class="s-card"><div class="s-val" id="sv-next" style="font-size:1.1rem">—</div><div class="s-label">Next Ready</div></div>
+<header>
+  <div class="logo"><div class="logo-icon">AB</div>AutoBump</div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <span id="headerStatus" style="font-size:.75rem;color:var(--m)"></span>
   </div>
-  <div class="cta">
-    <a class="btn-enter" href="/admin">Open Dashboard →</a>
-    <div class="note">No login required</div>
+</header>
+
+<div class="wrap">
+  <div class="page-header">
+    <div>
+      <h1>Your Servers</h1>
+      <p>Select a server to manage, or add a new one.</p>
+    </div>
+    <button class="btn btn-accent" onclick="openAddModal()">+ Add Server</button>
+  </div>
+
+  <div id="alert" style="margin-bottom:12px"></div>
+  <div class="server-grid" id="serverGrid">
+    <div style="color:var(--m);font-size:.8rem">Loading...</div>
   </div>
 </div>
+
+<!-- Add Server Modal (3-step wizard) -->
+<div class="modal-overlay" id="addModal" style="display:none" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-title">
+      <span id="modalTitleText">Add New Server</span>
+    </div>
+    <div class="step-indicator">
+      <div class="step-dot active" id="dot0"></div>
+      <div class="step-dot" id="dot1"></div>
+      <div class="step-dot" id="dot2"></div>
+    </div>
+    <div id="modalAlert"></div>
+
+    <!-- Step 0: Name + IDs -->
+    <div id="step0">
+      <div class="step-title">Give your server a name and enter its Discord IDs.</div>
+      <div class="field"><label>Server Name</label><input type="text" id="f-name" placeholder="e.g. Indian Hub"></div>
+      <div class="field"><label>Guild ID (Server ID)</label><input type="text" id="f-guild" placeholder="Right-click server → Copy Server ID"><div class="hint">You can get this by right-clicking your Discord server → Copy Server ID (enable Developer Mode first)</div></div>
+      <div class="field"><label>Bump Channel ID</label><input type="text" id="f-channel" placeholder="Channel where bump bots are present"><div class="hint">Right-click the bump channel → Copy Channel ID</div></div>
+    </div>
+
+    <!-- Step 1: Token -->
+    <div id="step1" style="display:none">
+      <div class="step-title">Enter the Discord user token for this server. This account will send the bump commands.</div>
+      <div class="field"><label>Discord User Token</label><div class="pw-wrap"><input type="password" id="f-token" placeholder="Paste your token here"><button class="pw-eye" onclick="togglePw('f-token',this)">Show</button></div><div class="hint">Get it from Discord DevTools → Network → any request → Authorization header. Keep this private.</div></div>
+    </div>
+
+    <!-- Step 2: Confirm -->
+    <div id="step2" style="display:none">
+      <div class="step-title">Review your server configuration before saving.</div>
+      <div id="confirmView" style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:14px;font-size:.8rem;line-height:1.9;font-family:monospace"></div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" id="backBtn" onclick="wizardBack()" style="display:none">← Back</button>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-blue btn-sm" id="nextBtn" onclick="wizardNext()">Next →</button>
+    </div>
+  </div>
+</div>
+
 <script>
-(async()=>{
-  try{
-    const s=await(await fetch('/api/status')).json();
-    if(!s.ok)return;
-    const svcs=s.services||[];
-    const ready=svcs.filter(x=>x.ready).length;
-    const bumps=svcs.reduce((a,x)=>a+(x.totalBumps||0),0);
-    const next=svcs.filter(x=>!x.ready).sort((a,b)=>a.msRemaining-b.msRemaining)[0];
-    document.getElementById('sv-ready').textContent=ready+'/'+svcs.length;
-    document.getElementById('sv-bumps').textContent=bumps;
-    document.getElementById('sv-next').textContent=next?next.timer:'All ready';
-  }catch(_){}
-})();
+function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+async function api(p,m='GET',b=null){try{const r=await fetch(p,{method:m,headers:{'Content-Type':'application/json'},...(b?{body:JSON.stringify(b)}:{})});return r.json()}catch(e){return{error:String(e)}}}
+function sa(id,type,msg,ms=4000){const el=document.getElementById(id);if(!el)return;el.innerHTML=`<div class="alert a-${type}">${esc(msg)}</div>`;if(ms)setTimeout(()=>{if(el)el.innerHTML=''},ms)}
+
+let _step = 0;
+let _draft = {};
+
+async function loadServers(){
+  const[d,st]=await Promise.all([api('/api/servers'),api('/api/status')]);
+  const active=st.services&&st.ok?true:false;
+  const grid=document.getElementById('serverGrid');
+
+  if(active)document.getElementById('headerStatus').textContent=`● ${st.services?.filter(x=>x.ready).length||0}/${st.services?.length||0} bots ready`;
+
+  if(!d.ok||!d.servers?.length){
+    grid.innerHTML=`<div class="add-card" onclick="openAddModal()"><div class="add-icon">＋</div><div style="font-weight:600;font-size:.85rem">Add your first server</div><div style="font-size:.75rem">Click to get started</div></div>`;
+    return;
+  }
+
+  grid.innerHTML=d.servers.map(s=>`
+    <div class="server-card ${s.has_token?'active-server':''}">
+      <div class="server-name">${esc(s.name)}</div>
+      <div class="server-meta">
+        Guild: ${esc(s.guild_id||'not set')}<br>
+        Channel: ${esc(s.bump_channel_id||'not set')}<br>
+        Token: ${s.has_token?esc(s.token_masked):'<span style="color:var(--red)">not set</span>'}
+      </div>
+      <div class="server-badges">
+        ${s.has_token?'<span class="badge bg">Token set</span>':'<span class="badge" style="background:rgba(239,68,68,.1);color:var(--red)">No token</span>'}
+        <span class="badge bb">${s.extra_tokens} extra token${s.extra_tokens!==1?'s':''}</span>
+      </div>
+      <div class="server-actions">
+        <button class="btn btn-accent btn-sm" onclick="manageServer('${esc(s.id)}','${esc(s.name)}')">Manage →</button>
+        <button class="btn btn-ghost btn-sm" onclick="activateServer(event,'${esc(s.id)}','${esc(s.name)}')">Activate</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteServer(event,'${esc(s.id)}','${esc(s.name)}')">Delete</button>
+      </div>
+    </div>`).join('') + `<div class="add-card" onclick="openAddModal()"><div class="add-icon">＋</div><div style="font-weight:600;font-size:.85rem">Add another server</div></div>`;
+}
+
+function manageServer(id, name){
+  window.location.href = `/admin?server=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}`;
+}
+
+async function activateServer(e, id, name){
+  e.stopPropagation();
+  if(!confirm(`Activate "${name}"? This will restart the bot with this server's config.`))return;
+  const d=await api(`/api/servers/${id}/activate`,'POST',{});
+  d.ok?sa('alert','ok',d.message||'Activated!'):sa('alert','err',d.error||'Failed');
+}
+
+async function deleteServer(e, id, name){
+  e.stopPropagation();
+  if(!confirm(`Delete "${name}"? This cannot be undone.`))return;
+  const d=await api(`/api/servers/${id}`,'DELETE');
+  d.ok?loadServers():sa('alert','err',d.error||'Failed');
+}
+
+// Wizard
+function openAddModal(){
+  _step=0;_draft={};
+  document.getElementById('f-name').value='';
+  document.getElementById('f-guild').value='';
+  document.getElementById('f-channel').value='';
+  document.getElementById('f-token').value='';
+  document.getElementById('addModal').style.display='flex';
+  updateWizardUI();
+}
+function closeModal(){ document.getElementById('addModal').style.display='none'; }
+
+function updateWizardUI(){
+  ['step0','step1','step2'].forEach((id,i)=>{
+    document.getElementById(id).style.display=i===_step?'':'none';
+  });
+  ['dot0','dot1','dot2'].forEach((id,i)=>{
+    const el=document.getElementById(id);
+    el.className='step-dot'+(i<_step?' done':i===_step?' active':'');
+  });
+  document.getElementById('backBtn').style.display=_step>0?'':'none';
+  document.getElementById('nextBtn').textContent=_step===2?'Save Server':'Next →';
+  document.getElementById('nextBtn').className='btn btn-sm '+(_step===2?'btn-accent':'btn-blue');
+
+  const titles=['Name & IDs','Token','Confirm'];
+  document.getElementById('modalTitleText').textContent='Add Server — '+titles[_step];
+}
+
+async function wizardNext(){
+  document.getElementById('modalAlert').innerHTML='';
+  if(_step===0){
+    const name=document.getElementById('f-name').value.trim();
+    const guild=document.getElementById('f-guild').value.trim();
+    const ch=document.getElementById('f-channel').value.trim();
+    if(!name){sa('modalAlert','err','Enter a server name.');return;}
+    if(!guild||guild.length<17){sa('modalAlert','err','Enter a valid Guild ID (17+ digits).');return;}
+    if(!ch||ch.length<17){sa('modalAlert','err','Enter a valid Channel ID (17+ digits).');return;}
+    _draft={name,guild_id:guild,bump_channel_id:ch};
+    _step=1;
+  } else if(_step===1){
+    const tok=document.getElementById('f-token').value.trim();
+    if(!tok){sa('modalAlert','err','Paste your Discord token.');return;}
+    _draft.token=tok;
+    // Show confirm
+    const masked=tok.length>16?tok.slice(0,10)+'…'+tok.slice(-6):'***';
+    document.getElementById('confirmView').innerHTML=`
+      Name:       ${esc(_draft.name)}<br>
+      Guild ID:   ${esc(_draft.guild_id)}<br>
+      Channel ID: ${esc(_draft.bump_channel_id)}<br>
+      Token:      ${esc(masked)}`;
+    _step=2;
+  } else if(_step===2){
+    const d=await api('/api/servers','POST',_draft);
+    if(d.ok){closeModal();loadServers();sa('alert','ok',`Server "${_draft.name}" created.`);}
+    else sa('modalAlert','err',d.error||'Failed to create server');
+    return;
+  }
+  updateWizardUI();
+}
+
+function wizardBack(){
+  if(_step>0){_step--;updateWizardUI();}
+}
+
+function togglePw(id,btn){const i=document.getElementById(id);i.type=i.type==='password'?'text':'password';btn.textContent=i.type==='password'?'Show':'Hide';}
+
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+loadServers();
 </script>
 </body>
 </html>
