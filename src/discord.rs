@@ -351,9 +351,14 @@ impl DiscordClient {
                                             .and_then(|a| a.get("id"))
                                             .and_then(Value::as_str)
                                             .unwrap_or("");
-                                        // Forward ALL messages from the channel
-                                        // (bump handler filters by bot_id, command handler filters by mention)
-                                        if ch == channel_id && !author.is_empty() {
+                                        // Forward messages from the bump channel AND any channel
+                                        // where the bot is mentioned (for command handling)
+                                        let mentions_str = d.get("content")
+                                            .and_then(Value::as_str).unwrap_or("");
+                                        let is_bump_channel = ch == channel_id;
+                                        let has_mention = mentions_str.contains("<@");
+
+                                        if !author.is_empty() && (is_bump_channel || has_mention) {
                                             let _ = msg_tx
                                                 .send(IncomingMessage {
                                                     channel_id: ch.to_string(),
@@ -731,6 +736,23 @@ impl DiscordClient {
     /// Get the bot's own user ID (available after READY).
     pub async fn get_own_id(&self) -> Option<String> {
         self.gateway_state.read().await.own_id.clone()
+    }
+
+    /// Fetch own user ID via REST — reliable even before READY fires.
+    pub async fn fetch_own_id(&self) -> Result<String, String> {
+        if let Some(id) = self.gateway_state.read().await.own_id.clone() {
+            if !id.is_empty() { return Ok(id); }
+        }
+        let resp = self.http
+            .get(&format!("{API_BASE}/users/@me"))
+            .header("Authorization", self.auth_value())
+            .header("User-Agent", USER_AGENT)
+            .send().await
+            .map_err(|e| format!("fetch_own_id: {e}"))?;
+        let body: serde_json::Value = resp.json().await
+            .map_err(|e| format!("fetch_own_id parse: {e}"))?;
+        body.get("id").and_then(|v| v.as_str()).map(|s| s.to_string())
+            .ok_or_else(|| "no id in /users/@me response".to_string())
     }
 
     /// Send a raw JSON payload to the messages endpoint (used for replies with message_reference).

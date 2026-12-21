@@ -835,76 +835,56 @@ async fn bump_loop_headless(profile: ServerProfile) {
     tokio::time::sleep(Duration::from_secs(8)).await;
     println!("[autobump] gateway ready");
 
-    // Get own user ID (for command detection)
-    let own_id = gw.get_own_id().await.unwrap_or_else(|| {
-        // Fallback: decode from token (first segment is base64 of user_id)
-        let first = profile.token.split('.').next().unwrap_or("");
-        String::from_utf8(
-            base64::engine::general_purpose::STANDARD_NO_PAD
-                .decode(first).unwrap_or_default()
-        ).unwrap_or_default()
-    });
-    println!("[autobump] own id: {}", if own_id.is_empty() { "unknown" } else { &own_id });
+    // Fetch own user ID via REST (reliable, works before READY fires)
+    let own_id = match gw.fetch_own_id().await {
+        Ok(id) => { println!("[autobump] own_id: {id}"); id }
+        Err(e) => { println!("[autobump] could not get own_id: {e}"); String::new() }
+    };
 
-    // bump control channel — commands send Start/Stop here
-    let (bump_ctrl_tx, mut bump_ctrl_rx) =
-        tokio::sync::watch::channel(BumpControl::Start);
-
-    // Command handler task — listens for @bot mentions in the channel
+    // Broadcast fan-out: single gateway msg_rx -> bump handler + command handler
+    let (bcast_tx, _) = tokio::sync::broadcast::channel::<discord_autobump::discord::IncomingMessage>(512);
     {
-        let gw_cmd = gw.clone();
+        let btx = bcast_tx.clone();
+        tokio::spawn(async move {
+            while let Some(msg) = msg_rx.recv().await { btx.send(msg).ok(); }
+        });
+    }
+    let mut bump_rx = bcast_tx.subscribe();
+
+    // bump control channel
+    let (bump_ctrl_tx, mut bump_ctrl_rx) = tokio::sync::watch::channel(BumpControl::Start);
+
+    // Command handler task
+    if !own_id.is_empty() {
+        let gw_cmd    = gw.clone();
         let store_cmd = store.clone();
-        let data_dir_cmd = data_dir.clone();
-        let channel_id_cmd = profile.bump_channel_id.clone();
-        let ctrl_tx = bump_ctrl_tx.clone();
-        let own_id_cmd = own_id.clone();
-        let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::channel::<discord_autobump::discord::IncomingMessage>(64);
-        // Share the gateway message stream: clone gateway client for cmd listener
-        let gw_cmd2 = gw.clone();
-        let cmd_tx2 = cmd_tx.clone();
-        // We use a separate gateway connection for command listening so it doesn't
-        // interfere with bump response detection
+        let data_dir_c = data_dir.clone();
+        let ctrl_tx   = bump_ctrl_tx.clone();
+        let own        = own_id.clone();
+        let mut cmd_rx = bcast_tx.subscribe();
         tokio::spawn(async move {
             loop {
-                if let Err(e) = gw_cmd2.connect_gateway(cmd_tx2.clone()).await {
-                    tracing::debug!("cmd gateway: {e}");
-                }
-                tokio::time::sleep(Duration::from_secs(5)).await;
-            }
-        });
-
-        tokio::spawn(async move {
-            while let Some(msg) = cmd_rx.recv().await {
-                // Extract message content
+                let msg = match cmd_rx.recv().await {
+                    Ok(m) => m,
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => break,
+                };
+                if msg.author_id == own { continue; }
                 let content = msg.raw.get("content").and_then(|v| v.as_str()).unwrap_or("");
                 let msg_id  = msg.raw.get("id").and_then(|v| v.as_str()).unwrap_or("");
-
-                // Skip own messages and empty content
-                if msg.author_id == own_id_cmd || content.is_empty() || msg_id.is_empty() {
-                    continue;
-                }
-
-                // Parse command (must start with @bot mention)
-                let cmd = match commands::parse(content, &own_id_cmd) {
-                    Some(c) => c,
-                    None => continue,
-                };
-
+                if content.is_empty() || msg_id.is_empty() { continue; }
+                let cmd = match commands::parse(content, &own) { Some(c) => c, None => continue };
+                let reply_ch = msg.channel_id.clone();
                 let is_running = *ctrl_tx.borrow() == BumpControl::Start;
                 let ctx = CommandContext {
-                    data_dir:   &data_dir_cmd,
-                    store:      &store_cmd,
-                    client:     &gw_cmd,
-                    channel_id: &channel_id_cmd,
-                    msg_id,
-                    bump_ctrl:  &ctrl_tx,
-                    is_running,
+                    data_dir: &data_dir_c, store: &store_cmd, client: &gw_cmd,
+                    channel_id: &reply_ch, msg_id, bump_ctrl: &ctrl_tx, is_running,
                 };
+                println!("[cmd] from {}: {}", msg.author_id, content);
                 commands::execute(cmd, &msg.author_id, &ctx).await;
             }
         });
     }
-
     // Load or scan discovered bots (once at startup, cached to disk)
     let mut discovered = match load_discovered(&data_dir) {
         Some(bots) if !bots.is_empty() => {
@@ -1045,7 +1025,7 @@ async fn bump_loop_headless(profile: ServerProfile) {
 
                     let result = tokio::time::timeout(Duration::from_secs(15), async {
                         loop {
-                            if let Some(msg) = msg_rx.recv().await {
+                            if let Ok(msg) = bump_rx.recv().await {
                                 if msg.author_id == svc.bot_id {
                                     let d = detect(svc, &msg.raw);
                                     if d.result != DetectionKind::Unknown { return Some(d); }
