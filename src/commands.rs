@@ -39,7 +39,9 @@ pub struct SetupPhase {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SetupStep {
-    WaitingChannelId,
+    WaitingGuildId   { server_name: String },
+    WaitingChannelId { server_name: String, guild_id: String },
+    WaitingConfirm   { server_name: String, guild_id: String, channel_id: String },
 }
 
 impl SetupPhase {
@@ -103,7 +105,7 @@ pub enum Cmd {
     Hello,
     Help,
     Ping,
-    Setup,
+    CreateServer(String), // replaces Setup
     Info,
     Start,
     Stop,
@@ -143,15 +145,24 @@ fn match_cmd(rest: &str) -> Cmd {
         "" | "hello" | "hi" | "hey" => Cmd::Hello,
         "help"   => Cmd::Help,
         "ping"   => Cmd::Ping,
-        "setup"  => Cmd::Setup,
         "info"   => Cmd::Info,
         "start"  => Cmd::Start,
         "stop" | "pause" => Cmd::Stop,
         "status" => Cmd::Status,
         "scan"   => Cmd::Scan,
+        s if s.starts_with("add bot ") => {
+            Cmd::AddBot(extract_id(rest["add bot ".len()..].trim()))
+        }
         s if s.starts_with("add ") => Cmd::AddBot(extract_id(&rest[4..])),
+        s if s.starts_with("remove bot ") => {
+            Cmd::RemoveBot(extract_id(rest["remove bot ".len()..].trim()))
+        }
         s if s.starts_with("remove ") => Cmd::RemoveBot(extract_id(&rest[7..])),
         s if s.starts_with("owner ") => Cmd::AddOwner(extract_id(&rest[6..])),
+        s if s.starts_with("create server") => {
+            let name = rest["create server".len()..].trim().to_string();
+            Cmd::CreateServer(if name.is_empty() { "My Server".into() } else { name })
+        }
         s if s.starts_with("set channel ") => {
             Cmd::SetChannel(extract_id(&rest["set channel ".len()..]))
         }
@@ -207,9 +218,7 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
         Cmd::Ping => reply(ctx, "-# pong").await,
 
         Cmd::Help => reply(ctx,
-            "-# setup | ping | info | start | stop | status | scan\
-             \n-# add @bot | remove @bot | owner @user\
-             \n-# set channel <id> | set delay <s> | set cooldown <min>"
+            "-# create server <name> | ping | info | start | stop | status | scan\n-# add bot @bot | remove bot @bot | owner @user\n-# set channel <id> | set delay <s> | set cooldown <min>"
         ).await,
 
         Cmd::Info => {
@@ -225,13 +234,12 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
             )).await;
         }
 
-        Cmd::Setup => {
-            // Start wizard — ask for channel ID
+        Cmd::CreateServer(name) => {
             ctx.setup.write().await.insert(from_user.to_string(), SetupPhase {
-                step: SetupStep::WaitingChannelId,
+                step: SetupStep::WaitingGuildId { server_name: name.clone() },
                 started: std::time::Instant::now(),
             });
-            reply(ctx, "-# send bump channel id").await;
+            reply(ctx, &format!("-# creating '{name}'. send guild id")).await;
         }
 
         Cmd::Start => {
@@ -281,11 +289,30 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
             reply(ctx, &format!("-# cooldown set to {mins}min")).await;
         }
 
-        Cmd::AddBot(bot_id) => {
-            if bot_id.is_empty() || bot_id.len() < 17 {
-                reply(ctx, "-# invalid bot id").await;
-                return;
-            }
+        Cmd::AddBot(raw) => {
+            // Accept: plain snowflake ID, <@ID> mention, or bot name (lookup in discovered)
+            let bot_id = if raw.len() >= 17 && raw.chars().all(|c| c.is_ascii_digit()) {
+                raw.clone()
+            } else {
+                // Try to find by name in discovered bots cache
+                let cache = ctx.data_dir.join("discovered_bots.json");
+                let found = std::fs::read_to_string(&cache).ok()
+                    .and_then(|t| serde_json::from_str::<Vec<serde_json::Value>>(&t).ok())
+                    .and_then(|bots| {
+                        bots.iter().find(|b| {
+                            let name = b.get("name").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+                            let id   = b.get("bot_id").and_then(|v| v.as_str()).unwrap_or("");
+                            name.contains(&raw.to_lowercase()) || id == raw
+                        }).and_then(|b| b.get("bot_id").and_then(|v| v.as_str()).map(str::to_string))
+                    });
+                match found {
+                    Some(id) => id,
+                    None => { reply(ctx, "-# bot not found. use the bot id (numbers only)").await; return; }
+                }
+            };
+
+            if bot_id.len() < 17 { reply(ctx, "-# invalid bot id").await; return; }
+
             let cfg = ctx.store.load().await;
             let all = crate::config::all_services(&cfg.extra_services);
             if all.iter().any(|s| s.bot_id == bot_id) {
@@ -300,7 +327,7 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
                 name: name.clone(),
                 bot_id: bot_id.clone(),
                 command: "bump".into(),
-                success_patterns: vec!["bumped".into(), "successfully bumped".into()],
+                success_patterns: vec!["bumped".into(), "successfully bumped".into(), "bump done".into()],
                 cooldown_patterns: vec!["please wait".into(), "cooldown".into(), "try again".into()],
                 is_extra: true,
             });
@@ -359,37 +386,85 @@ pub async fn handle_setup_reply(
     let Some(phase) = phase else { return false; };
     if phase.is_expired() {
         ctx.setup.write().await.remove(from_user);
-        reply(ctx, "-# setup timed out. say setup to start again").await;
+        reply(ctx, "-# setup timed out. say create server <name> to start again").await;
         return true;
     }
 
-    match phase.step {
-        SetupStep::WaitingChannelId => {
-            // Extract first token — could be a plain ID or a channel mention <#ID>
-            let raw = content.trim();
+    let raw = content.trim();
+
+    match phase.step.clone() {
+        SetupStep::WaitingGuildId { server_name } => {
+            let gid = extract_id(raw);
+            if gid.len() < 17 || !gid.chars().all(|c| c.is_ascii_digit()) {
+                // Auto-use the guild from the message if it looks wrong
+                let resolved = if !guild_id.is_empty() { guild_id.to_string() } else {
+                    reply(ctx, "-# that doesnt look right. send the guild id (numbers only)").await;
+                    return true;
+                };
+                ctx.setup.write().await.insert(from_user.to_string(), SetupPhase {
+                    step: SetupStep::WaitingChannelId { server_name, guild_id: resolved },
+                    started: std::time::Instant::now(),
+                });
+                reply(ctx, "-# using this server guild id. now send bump channel id").await;
+                return true;
+            }
+            ctx.setup.write().await.insert(from_user.to_string(), SetupPhase {
+                step: SetupStep::WaitingChannelId { server_name, guild_id: gid },
+                started: std::time::Instant::now(),
+            });
+            reply(ctx, "-# got it. now send bump channel id").await;
+        }
+
+        SetupStep::WaitingChannelId { server_name, guild_id: gid } => {
+            // Accept channel mention <#ID> or raw ID
             let ch_id = if raw.starts_with("<#") && raw.ends_with('>') {
                 raw[2..raw.len()-1].to_string()
             } else {
                 raw.split_whitespace().next().unwrap_or("").to_string()
             };
-
             if ch_id.len() < 17 || !ch_id.chars().all(|c| c.is_ascii_digit()) {
                 reply(ctx, "-# that doesnt look like a channel id. try again or mention #channel").await;
                 return true;
             }
+            ctx.setup.write().await.insert(from_user.to_string(), SetupPhase {
+                step: SetupStep::WaitingConfirm {
+                    server_name: server_name.clone(),
+                    guild_id: gid.clone(),
+                    channel_id: ch_id.clone(),
+                },
+                started: std::time::Instant::now(),
+            });
+            reply(ctx, &format!(
+                "-# channel set to {ch_id}\n-# use default config? (60s delay, 120min cooldown) reply yes or no"
+            )).await;
+        }
 
-            // Save channel + auto-detect guild from message
-            ctx.store.save(SettingsPatch {
-                bump_channel_id: Some(ch_id.clone()),
-                guild_id: Some(guild_id.to_string()),
-                ..Default::default()
-            }).await;
-
-            ctx.setup.write().await.remove(from_user);
-            reply(ctx, &format!("-# done. bump channel set to {ch_id}")).await;
-            true
+        SetupStep::WaitingConfirm { server_name, guild_id: gid, channel_id } => {
+            let ans = raw.to_lowercase();
+            if ans.starts_with('y') || ans == "ok" || ans == "sure" {
+                ctx.store.save(SettingsPatch {
+                    bump_channel_id:    Some(channel_id.clone()),
+                    guild_id:           Some(gid.clone()),
+                    human_min_delay_s:  Some(60),
+                    human_jitter_s:     Some(90),
+                    round_cooldown_min: Some(120),
+                    cooldown_grace_s:   Some(15),
+                    human_messages:     Some(true),
+                    ..Default::default()
+                }).await;
+                ctx.setup.write().await.remove(from_user);
+                reply(ctx, &format!(
+                    "-# done. '{}' configured\n-# channel: {channel_id} | delay: 60s | cooldown: 120min",
+                    server_name
+                )).await;
+            } else {
+                ctx.setup.write().await.remove(from_user);
+                reply(ctx, "-# setup cancelled. settings unchanged").await;
+            }
         }
     }
+
+    true
 }
 
 /// Reply to a message with Discord's message reference (threads the reply).
