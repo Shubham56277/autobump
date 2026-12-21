@@ -121,6 +121,8 @@ pub enum Cmd {
     AddBot(String),
     RemoveBot(String),
     AddOwner(String),
+    ListBots,
+    ListServers,
     Scan,
     SetChannel(String),
     SetDelay(u64),
@@ -157,7 +159,8 @@ fn match_cmd(rest: &str) -> Cmd {
         "start"  => Cmd::Start,
         "stop" | "pause" => Cmd::Stop,
         "status" => Cmd::Status,
-        "scan"   => Cmd::Scan,
+        "bots" | "list bots" => Cmd::ListBots,
+        "servers" | "list servers" => Cmd::ListServers,
         s if s.starts_with("add bot ") => {
             Cmd::AddBot(extract_id(rest["add bot ".len()..].trim()))
         }
@@ -364,6 +367,43 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
             owners.add(&user_id);
             owners.save(ctx.data_dir);
             reply(ctx, "-# done").await;
+        }
+
+        Cmd::ListBots => {
+            let cfg = ctx.store.load().await;
+            let all = crate::config::all_services(&cfg.extra_services);
+            let lines: Vec<String> = all.iter().map(|s| {
+                let tag = if s.is_extra { "extra" } else { "built-in" };
+                format!("-# {} | {} | {}", s.name, s.bot_id, tag)
+            }).collect();
+            if lines.is_empty() {
+                reply(ctx, "-# no bots configured").await;
+            } else {
+                reply(ctx, &lines.join("\n")).await;
+            }
+        }
+
+        Cmd::ListServers => {
+            // Load CLI config to show all server profiles
+            let config_path = ctx.data_dir.parent()
+                .unwrap_or(ctx.data_dir)
+                .join("autobump_config.json");
+            let servers: Vec<String> = std::fs::read_to_string(&config_path).ok()
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                .and_then(|v| v.get("servers").and_then(|s| s.as_array()).cloned())
+                .unwrap_or_default()
+                .iter()
+                .map(|s| {
+                    let name = s.get("name").and_then(|v| v.as_str()).unwrap_or("?");
+                    let ch   = s.get("bump_channel_id").and_then(|v| v.as_str()).unwrap_or("?");
+                    format!("-# {} | channel: {}", name, ch)
+                })
+                .collect();
+            if servers.is_empty() {
+                reply(ctx, "-# no servers configured yet").await;
+            } else {
+                reply(ctx, &servers.join("\n")).await;
+            }
         }
 
         Cmd::Scan => {
