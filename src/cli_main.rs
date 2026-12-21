@@ -1,28 +1,28 @@
 //! AutoBump CLI — interactive multi-server selfbot manager.
 //!
-//! Run with:  cargo run --bin ab
+//!  cargo run --bin ab              →  interactive menus
+//!  ab --run <server_id>            →  headless bump loop (called internally)
 //!
-//! Config stored in ./autobump_config.json (next to the binary).
-//! Tokens are stored in plain text — keep the config file private.
+//! Servers persist in autobump_config.json.
+//! Logs go to  autobump_logs/<id>.log
+//! PIDs go to  autobump_pids/<id>.pid
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use console::{style, Term};
-use dialoguer::{
-    theme::ColorfulTheme, Confirm, Input, Password, Select,
-};
+use dialoguer::{theme::ColorfulTheme, Confirm, Input, Password, Select};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
-// ── re-use library modules ─────────────────────────────────────────────────────
 use discord_autobump::bump_manager::BumpManager;
 use discord_autobump::config;
 use discord_autobump::discord::DiscordClient;
 use discord_autobump::response_detector::{DetectionKind, detect};
-use discord_autobump::settings::{Settings, SettingsPatch, SettingsStore};
+use discord_autobump::settings::{SettingsPatch, SettingsStore};
 
-// ── CLI config ─────────────────────────────────────────────────────────────────
+// ── config ─────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerProfile {
@@ -77,22 +77,22 @@ impl CliConfig {
 
     pub fn save(&self) {
         let path = config_path();
-        if let Some(p) = path.parent() {
-            std::fs::create_dir_all(p).ok();
-        }
+        if let Some(p) = path.parent() { std::fs::create_dir_all(p).ok(); }
         if let Ok(json) = serde_json::to_string_pretty(self) {
-            if let Err(e) = std::fs::write(&path, json) {
-                eprintln!("failed to save config: {e}");
-            }
+            std::fs::write(&path, json).ok();
         }
     }
 }
 
-fn config_path() -> std::path::PathBuf {
+fn config_path() -> PathBuf { base_dir().join("autobump_config.json") }
+fn log_path(id: &str)       -> PathBuf { base_dir().join("autobump_logs").join(format!("{id}.log")) }
+fn pid_path(id: &str)       -> PathBuf { base_dir().join("autobump_pids").join(format!("{id}.pid")) }
+
+fn base_dir() -> PathBuf {
     std::env::current_exe()
         .ok()
-        .and_then(|p| p.parent().map(|d| d.join("autobump_config.json")))
-        .unwrap_or_else(|| std::path::PathBuf::from("autobump_config.json"))
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn new_id() -> String {
@@ -103,9 +103,140 @@ fn new_id() -> String {
     format!("srv_{ts}")
 }
 
+// ── process management ─────────────────────────────────────────────────────────
+
+fn is_running(server: &ServerProfile) -> bool {
+    let pid_file = pid_path(&server.id);
+    if let Ok(pid_str) = std::fs::read_to_string(&pid_file) {
+        if let Ok(pid) = pid_str.trim().parse::<u32>() {
+            // kill -0 checks if process exists without sending a real signal
+            return std::process::Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+        }
+    }
+    false
+}
+
+fn start_background(server: &ServerProfile) -> Result<u32, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let log = log_path(&server.id);
+    let pid_file = pid_path(&server.id);
+
+    std::fs::create_dir_all(log.parent().unwrap()).ok();
+    std::fs::create_dir_all(pid_file.parent().unwrap()).ok();
+
+    let log_file = std::fs::OpenOptions::new()
+        .create(true).append(true)
+        .open(&log)
+        .map_err(|e| e.to_string())?;
+
+    // nohup survives SSH disconnect by ignoring SIGHUP
+    let child = std::process::Command::new("nohup")
+        .arg(&exe)
+        .arg("--run")
+        .arg(&server.id)
+        .stdout(log_file.try_clone().map_err(|e| e.to_string())?)
+        .stderr(log_file)
+        .stdin(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("spawn failed: {e}"))?;
+
+    let pid = child.id();
+    std::fs::write(&pid_file, pid.to_string()).ok();
+    Ok(pid)
+}
+
+fn stop_server(server: &ServerProfile) {
+    let pid_file = pid_path(&server.id);
+    if let Ok(pid_str) = std::fs::read_to_string(&pid_file) {
+        if let Ok(pid) = pid_str.trim().parse::<u32>() {
+            std::process::Command::new("kill")
+                .arg(pid.to_string())
+                .status()
+                .ok();
+        }
+    }
+    std::fs::remove_file(&pid_file).ok();
+}
+
+fn view_logs_live(term: &Term, server: &ServerProfile) {
+    let log = log_path(&server.id);
+    term.clear_screen().ok();
+
+    println!(
+        "  {} Live logs for {}  {}  Ctrl+C to go back\n",
+        style("📋").bold(),
+        style(&server.name).bold().cyan(),
+        style("·").dim(),
+    );
+
+    if !log.exists() {
+        println!("  {} No logs yet. Start the server first.", style("ℹ").dim());
+        pause(term);
+        return;
+    }
+
+    use std::io::{BufRead, BufReader, Seek, SeekFrom};
+
+    let file = match std::fs::File::open(&log) {
+        Ok(f) => f,
+        Err(e) => { println!("  Cannot open log: {e}"); pause(term); return; }
+    };
+
+    let mut reader = BufReader::new(file);
+
+    // Seek to last ~50 lines by going to end-16KB
+    let end = reader.seek(SeekFrom::End(0)).unwrap_or(0);
+    let start = end.saturating_sub(16 * 1024);
+    reader.seek(SeekFrom::Start(start)).ok();
+    // Skip partial first line if not at start
+    if start > 0 { let mut _skip = String::new(); reader.read_line(&mut _skip).ok(); }
+
+    loop {
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(0) => {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+            Ok(_) => print!("{line}"),
+            Err(_) => break,
+        }
+    }
+}
+
 // ── entry point ────────────────────────────────────────────────────────────────
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+
+    // Headless mode: ab --run <server_id>
+    if args.len() >= 3 && args[1] == "--run" {
+        let id = &args[2];
+        let cfg = CliConfig::load();
+        if let Some(profile) = cfg.servers.iter().find(|s| s.id == *id).cloned() {
+            let rt = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(bump_loop_headless(profile));
+        } else {
+            eprintln!("Server not found: {id}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    interactive_main();
+}
+
+// ── interactive menus ──────────────────────────────────────────────────────────
+
+fn interactive_main() {
     let term = Term::stdout();
     let theme = ColorfulTheme::default();
 
@@ -113,87 +244,101 @@ fn main() {
         term.clear_screen().ok();
         print_header();
 
-        let mut cfg = CliConfig::load();
+        let cfg = CliConfig::load();
 
         if cfg.servers.is_empty() {
-            println!("  {}", style("No servers configured yet.").dim());
-            println!();
+            println!("  {}\n", style("No servers configured yet.").dim());
         } else {
-            println!("  {} server(s) configured:\n", cfg.servers.len());
+            println!("  {} server(s):\n", cfg.servers.len());
             for (i, s) in cfg.servers.iter().enumerate() {
-                let tokens = 1 + s.extra_tokens.len();
+                let status = if is_running(s) {
+                    style("● RUNNING").green().bold().to_string()
+                } else {
+                    style("○ stopped").dim().to_string()
+                };
                 println!(
-                    "  {} {}  {} · {} token(s)",
+                    "  {} {}  {}  {} token(s)",
                     style(format!("[{}]", i + 1)).cyan().bold(),
                     style(&s.name).bold(),
-                    style(format!("ch:{}", truncate(&s.bump_channel_id, 10))).dim(),
-                    tokens
+                    status,
+                    1 + s.extra_tokens.len()
                 );
             }
             println!();
         }
 
-        let mut menu: Vec<String> = cfg
-            .servers
-            .iter()
-            .map(|s| format!("  Manage — {}", s.name))
+        let mut menu: Vec<String> = cfg.servers.iter()
+            .map(|s| {
+                let run = if is_running(s) { " ● " } else { "   " };
+                format!("{}{}", run, s.name)
+            })
             .collect();
         menu.push(format!("  {} Add new server", style("+").green().bold()));
         if cfg.servers.len() > 1 {
-            menu.push(format!("  {} Start ALL servers", style("▶").green().bold()));
+            menu.push(format!("  {} Start ALL servers", style("▶▶").green()));
+            menu.push(format!("  {} Stop ALL servers",  style("■■").red()));
         }
         menu.push(format!("  {} Exit", style("×").dim()));
 
-        let sel = Select::with_theme(&theme)
+        let sel = match Select::with_theme(&theme)
             .with_prompt("Choose")
             .items(&menu)
             .default(0)
-            .interact_on(&term);
-
-        let sel = match sel {
+            .interact_on(&term) {
             Ok(s) => s,
             Err(_) => break,
         };
 
         let n = cfg.servers.len();
-        let add_idx = n;
-        let start_all_idx = if n > 1 { n + 1 } else { usize::MAX };
-        let exit_idx = if n > 1 { n + 2 } else { n + 1 };
+        let add_idx    = n;
+        let start_all  = if n > 1 { n + 1 } else { usize::MAX };
+        let stop_all   = if n > 1 { n + 2 } else { usize::MAX };
+        let exit_idx   = if n > 1 { n + 3 } else { n + 1 };
 
         if sel < n {
-            // Server selected
-            server_menu(&term, &theme, &mut cfg, sel);
+            let mut cfg2 = CliConfig::load();
+            server_menu(&term, &theme, &mut cfg2, sel);
         } else if sel == add_idx {
-            if let Some(profile) = setup_wizard(&term, &theme) {
+            let mut cfg2 = CliConfig::load();
+            if let Some(p) = setup_wizard(&term, &theme) {
+                cfg2.servers.push(p.clone());
+                cfg2.save();
                 term.clear_screen().ok();
-                cfg.servers.push(profile.clone());
-                cfg.save();
-                println!(
-                    "\n  {} Server {} saved permanently.\n",
-                    style("✅").green(),
-                    style(&profile.name).bold()
-                );
+                println!("\n  {} Server {} saved.\n", style("✅").green(), style(&p.name).bold());
                 pause(&term);
             }
-        } else if sel == start_all_idx {
-            start_all_servers(&term, cfg.servers.clone());
+        } else if sel == start_all {
+            let cfg2 = CliConfig::load();
+            for s in &cfg2.servers {
+                if !is_running(s) {
+                    match start_background(s) {
+                        Ok(pid) => println!("  {} {} started (pid {})", style("▶").green(), s.name, pid),
+                        Err(e)  => println!("  {} {} failed: {}", style("✕").red(), s.name, e),
+                    }
+                } else {
+                    println!("  {} {} already running", style("·").dim(), s.name);
+                }
+            }
+            pause(&term);
+        } else if sel == stop_all {
+            let cfg2 = CliConfig::load();
+            for s in &cfg2.servers {
+                stop_server(s);
+                println!("  {} {} stopped", style("■").yellow(), s.name);
+            }
+            pause(&term);
         } else if sel == exit_idx {
             term.clear_screen().ok();
-            println!("  {}  absolute olliE, see you later.\n", style("👋").bold());
+            println!("  {} bye o7\n", style("👋").bold());
             break;
         }
     }
 }
 
-// ── header ─────────────────────────────────────────────────────────────────────
-
 fn print_header() {
     println!();
-    println!(
-        "  {}",
-        style("AutoBump  ·  Multi-server Discord Selfbot Bumper").bold().cyan()
-    );
-    println!("  {}", style("─".repeat(48)).dim());
+    println!("  {}", style("AutoBump  ·  Multi-server Discord Selfbot").bold().cyan());
+    println!("  {}", style("─".repeat(44)).dim());
     println!();
 }
 
@@ -205,266 +350,219 @@ fn server_menu(term: &Term, theme: &ColorfulTheme, cfg: &mut CliConfig, idx: usi
         print_header();
 
         let s = &cfg.servers[idx];
-        println!(
-            "  {} {}\n",
-            style("Server:").dim(),
-            style(&s.name).bold().cyan()
-        );
-        println!(
-            "  Token:    {}…{}",
-            &s.token[..s.token.len().min(10)],
-            &s.token[s.token.len().saturating_sub(6)..]
-        );
-        println!("  Channel:  {}", s.bump_channel_id);
-        println!("  Guild:    {}", if s.guild_id.is_empty() { "not set".into() } else { s.guild_id.clone() });
-        println!(
-            "  Pool:     {} token(s)   ({} extra)",
-            1 + s.extra_tokens.len(),
-            s.extra_tokens.len()
-        );
-        println!(
-            "  Humanizer: {}s min + {}s jitter",
-            s.human_min_delay_s, s.human_jitter_s
-        );
+        let running = is_running(s);
+        let status = if running {
+            style("● RUNNING").green().bold().to_string()
+        } else {
+            style("○ stopped").dim().to_string()
+        };
+
+        println!("  {} {}  {}\n", style("Server:").dim(), style(&s.name).bold().cyan(), status);
+        println!("  Channel: {}   Guild: {}", s.bump_channel_id, if s.guild_id.is_empty() { "not set" } else { &s.guild_id });
+        println!("  Pool:    {} token(s)  ({} extra)", 1 + s.extra_tokens.len(), s.extra_tokens.len());
+        println!("  Delay:   {}s + 0–{}s random", s.human_min_delay_s, s.human_jitter_s);
         println!();
 
-        let items = vec![
-            format!("  {} Start bumping", style("▶").green().bold()),
-            format!("  {} Add extra token", style("+").cyan()),
-            format!("  {} View / remove tokens", style("≡").cyan()),
-            format!("  {} Edit humanizer settings", style("⚙").cyan()),
-            format!("  {} Edit channel / guild ID", style("✎").cyan()),
-            format!("  {} Rename server", style("✎").dim()),
-            format!("  {} Delete this server", style("✕").red()),
-            format!("  {} Back to main menu", style("←").dim()),
-        ];
+        let items: Vec<String> = if running {
+            vec![
+                format!("  {} View live logs", style("📋").bold()),
+                format!("  {} Stop server",    style("■").red().bold()),
+                format!("  {} Restart",        style("↺").cyan()),
+                format!("  {} Add token (applies on restart)", style("+").cyan()),
+                format!("  {} Edit humanizer", style("⚙").dim()),
+                format!("  {} Edit channel/guild", style("✎").dim()),
+                format!("  {} Back",           style("←").dim()),
+            ]
+        } else {
+            vec![
+                format!("  {} Start (background, 24/7)", style("▶").green().bold()),
+                format!("  {} View logs",      style("📋").bold()),
+                format!("  {} Add token",      style("+").cyan()),
+                format!("  {} Remove token",   style("–").cyan()),
+                format!("  {} Edit humanizer", style("⚙").dim()),
+                format!("  {} Edit channel/guild", style("✎").dim()),
+                format!("  {} Rename",         style("✎").dim()),
+                format!("  {} Delete server",  style("✕").red()),
+                format!("  {} Back",           style("←").dim()),
+            ]
+        };
 
         let sel = match Select::with_theme(theme)
             .with_prompt("Choose")
             .items(&items)
             .default(0)
-            .interact_on(term)
-        {
+            .interact_on(term) {
             Ok(s) => s,
             Err(_) => return,
         };
 
-        match sel {
-            0 => {
-                // Start bumping this server
-                let profile = cfg.servers[idx].clone();
-                run_server_interactive(term, profile);
-            }
-            1 => {
-                // Add token
-                term.clear_screen().ok();
-                println!("\n  {} Add extra token for rotation\n", style("+ Token").cyan().bold());
-                println!("  {} Tokens rotate round-robin per bump.\n", style("ℹ").dim());
-                let token: String = match Password::with_theme(theme)
-                    .with_prompt("  Paste token (hidden)")
-                    .interact_on(term)
-                {
-                    Ok(t) => t.trim().to_string(),
-                    Err(_) => continue,
-                };
-                if !token.is_empty() {
-                    cfg.servers[idx].extra_tokens.push(token);
-                    cfg.save();
-                    println!("\n  {} Token added. Pool is now {} token(s).",
-                        style("✅").green(),
-                        1 + cfg.servers[idx].extra_tokens.len()
-                    );
+        if running {
+            match sel {
+                0 => view_logs_live(term, s),
+                1 => {
+                    // Stop
+                    stop_server(s);
+                    term.clear_screen().ok();
+                    println!("\n  {} {} stopped.\n", style("■").yellow(), s.name);
                     pause(term);
-                }
-            }
-            2 => {
-                // View / remove tokens
-                token_manager(term, theme, cfg, idx);
-            }
-            3 => {
-                // Edit humanizer
-                humanizer_editor(term, theme, cfg, idx);
-            }
-            4 => {
-                // Edit channel / guild
-                channel_editor(term, theme, cfg, idx);
-            }
-            5 => {
-                // Rename
-                let new_name: String = match Input::with_theme(theme)
-                    .with_prompt("  New server name")
-                    .default(cfg.servers[idx].name.clone())
-                    .interact_on(term)
-                {
-                    Ok(n) => n,
-                    Err(_) => continue,
-                };
-                cfg.servers[idx].name = new_name;
-                cfg.save();
-            }
-            6 => {
-                // Delete
-                let confirm = Confirm::with_theme(theme)
-                    .with_prompt(format!("  Delete {}? This cannot be undone.", cfg.servers[idx].name))
-                    .default(false)
-                    .interact_on(term)
-                    .unwrap_or(false);
-                if confirm {
-                    cfg.servers.remove(idx);
-                    cfg.save();
                     return;
                 }
+                2 => {
+                    // Restart
+                    stop_server(s);
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    match start_background(&cfg.servers[idx]) {
+                        Ok(pid) => { println!("\n  {} Restarted (pid {pid}).", style("↺").green()); }
+                        Err(e)  => { println!("\n  {} Failed: {e}", style("✕").red()); }
+                    }
+                    pause(term);
+                }
+                3 => { add_token_prompt(term, theme, cfg, idx); }
+                4 => { humanizer_editor(term, theme, cfg, idx); }
+                5 => { channel_editor(term, theme, cfg, idx); }
+                _ => return,
             }
-            _ => return,
+        } else {
+            match sel {
+                0 => {
+                    // Start background
+                    term.clear_screen().ok();
+                    print_header();
+                    match start_background(&cfg.servers[idx]) {
+                        Ok(pid) => {
+                            println!(
+                                "\n  {} {} started in background (pid {})\n",
+                                style("✅").green(), style(&cfg.servers[idx].name).bold(), pid
+                            );
+                            println!("  {} Use 'View live logs' to monitor.", style("ℹ").dim());
+                        }
+                        Err(e) => {
+                            println!("\n  {} Failed to start: {}", style("✕").red(), e);
+                        }
+                    }
+                    pause(term);
+                    return; // back to main menu so status updates
+                }
+                1 => view_logs_live(term, s),
+                2 => { add_token_prompt(term, theme, cfg, idx); }
+                3 => { token_remove_menu(term, theme, cfg, idx); }
+                4 => { humanizer_editor(term, theme, cfg, idx); }
+                5 => { channel_editor(term, theme, cfg, idx); }
+                6 => {
+                    let n: String = Input::<String>::with_theme(theme)
+                        .with_prompt("  New name")
+                        .default(cfg.servers[idx].name.clone())
+                        .interact_on(term)
+                        .unwrap_or_else(|_| cfg.servers[idx].name.clone());
+                    cfg.servers[idx].name = n;
+                    cfg.save();
+                }
+                7 => {
+                    let ok = Confirm::with_theme(theme)
+                        .with_prompt(format!("  Delete {}?", cfg.servers[idx].name))
+                        .default(false)
+                        .interact_on(term)
+                        .unwrap_or(false);
+                    if ok { cfg.servers.remove(idx); cfg.save(); return; }
+                }
+                _ => return,
+            }
         }
     }
 }
 
-// ── token manager ──────────────────────────────────────────────────────────────
+// ── token management ────────────────────────────────────────────────────────────
 
-fn token_manager(term: &Term, theme: &ColorfulTheme, cfg: &mut CliConfig, idx: usize) {
+fn add_token_prompt(term: &Term, theme: &ColorfulTheme, cfg: &mut CliConfig, idx: usize) {
     term.clear_screen().ok();
     print_header();
-
-    let s = &cfg.servers[idx];
-    println!("  {} Token pool for {}\n", style("🔑").bold(), style(&s.name).bold());
-
-    // Primary token
-    println!(
-        "  {} Primary  {}…{}  {}",
-        style("[1]").cyan(),
-        &s.token[..s.token.len().min(14)],
-        &s.token[s.token.len().saturating_sub(6)..],
-        style("(cannot remove)").dim()
-    );
-
-    // Extra tokens
-    for (i, t) in s.extra_tokens.iter().enumerate() {
-        println!(
-            "  {} Extra{}   {}…{}",
-            style(format!("[{}]", i + 2)).cyan(),
-            i + 1,
-            &t[..t.len().min(14)],
-            &t[t.len().saturating_sub(6)..]
-        );
+    println!("  {} Add extra token for rotation\n", style("+").cyan().bold());
+    let token: String = Password::with_theme(theme)
+        .with_prompt("  Token (hidden)")
+        .interact_on(term)
+        .unwrap_or_default();
+    let token = token.trim().to_string();
+    if !token.is_empty() {
+        cfg.servers[idx].extra_tokens.push(token);
+        cfg.save();
+        println!("\n  {} Added. Pool: {} token(s).", style("✅").green(), 1 + cfg.servers[idx].extra_tokens.len());
+        pause(term);
     }
+}
 
-    if s.extra_tokens.is_empty() {
-        println!("  {}", style("No extra tokens. Add some for rotation.").dim());
-    }
-
-    println!();
-
-    if s.extra_tokens.is_empty() {
+fn token_remove_menu(term: &Term, theme: &ColorfulTheme, cfg: &mut CliConfig, idx: usize) {
+    if cfg.servers[idx].extra_tokens.is_empty() {
+        println!("\n  {} No extra tokens to remove.", style("ℹ").dim());
         pause(term);
         return;
     }
-
-    // Build remove menu
-    let mut items: Vec<String> = s
-        .extra_tokens
-        .iter()
-        .enumerate()
-        .map(|(i, t)| {
-            format!(
-                "  Remove extra {} — {}…{}",
-                i + 1,
-                &t[..t.len().min(14)],
-                &t[t.len().saturating_sub(6)..]
-            )
-        })
+    let mut items: Vec<String> = cfg.servers[idx].extra_tokens.iter().enumerate()
+        .map(|(i, t)| format!("  Extra {} — {}…{}", i+1, &t[..t.len().min(14)], &t[t.len().saturating_sub(6)..]))
         .collect();
     items.push("  Back".into());
 
-    let sel = match Select::with_theme(theme)
-        .with_prompt("Remove a token or go back")
+    let sel = Select::with_theme(theme)
+        .with_prompt("  Remove which token?")
         .items(&items)
-        .default(items.len() - 1)
+        .default(items.len()-1)
         .interact_on(term)
-    {
-        Ok(s) => s,
-        Err(_) => return,
-    };
+        .unwrap_or(items.len()-1);
 
     if sel < cfg.servers[idx].extra_tokens.len() {
         cfg.servers[idx].extra_tokens.remove(sel);
         cfg.save();
-        println!("\n  {} Token removed.", style("✅").green());
+        println!("\n  {} Removed.", style("✅").green());
         pause(term);
     }
 }
 
-// ── humanizer editor ───────────────────────────────────────────────────────────
+// ── editors ────────────────────────────────────────────────────────────────────
 
 fn humanizer_editor(term: &Term, theme: &ColorfulTheme, cfg: &mut CliConfig, idx: usize) {
     term.clear_screen().ok();
     print_header();
-    println!("  {} Humanizer settings — {}\n", style("⚙").cyan(), style(&cfg.servers[idx].name).bold());
+    println!("  {} Humanizer — {}\n", style("⚙").cyan(), style(&cfg.servers[idx].name).bold());
 
-    let min: String = Input::with_theme(theme)
-        .with_prompt("  Min delay between bumps (seconds)")
-        .default(cfg.servers[idx].human_min_delay_s.to_string())
-        .interact_on(term)
-        .unwrap_or_else(|_| cfg.servers[idx].human_min_delay_s.to_string());
+    macro_rules! ask_num {
+        ($prompt:expr, $field:expr) => {{
+            Input::<String>::with_theme(theme)
+                .with_prompt($prompt)
+                .default($field.to_string())
+                .interact_on(term)
+                .unwrap_or_else(|_| $field.to_string())
+                .trim().parse()
+                .unwrap_or($field)
+        }};
+    }
 
-    let jitter: String = Input::with_theme(theme)
-        .with_prompt("  Random extra seconds (jitter)")
-        .default(cfg.servers[idx].human_jitter_s.to_string())
-        .interact_on(term)
-        .unwrap_or_else(|_| cfg.servers[idx].human_jitter_s.to_string());
-
-    let msgs = Confirm::with_theme(theme)
-        .with_prompt("  Send random vent messages in channel?")
+    cfg.servers[idx].human_min_delay_s     = ask_num!("  Min delay between bumps (s)", cfg.servers[idx].human_min_delay_s);
+    cfg.servers[idx].human_jitter_s        = ask_num!("  Random extra jitter (s)",    cfg.servers[idx].human_jitter_s);
+    cfg.servers[idx].round_cooldown_min    = ask_num!("  Round cooldown (min)",        cfg.servers[idx].round_cooldown_min);
+    cfg.servers[idx].human_msg_interval_min = ask_num!("  Vent message interval (min)", cfg.servers[idx].human_msg_interval_min);
+    cfg.servers[idx].human_messages = Confirm::with_theme(theme)
+        .with_prompt("  Send random vent messages?")
         .default(cfg.servers[idx].human_messages)
         .interact_on(term)
         .unwrap_or(cfg.servers[idx].human_messages);
-
-    let interval: String = Input::with_theme(theme)
-        .with_prompt("  Vent message interval (minutes)")
-        .default(cfg.servers[idx].human_msg_interval_min.to_string())
-        .interact_on(term)
-        .unwrap_or_else(|_| cfg.servers[idx].human_msg_interval_min.to_string());
-
-    let cooldown: String = Input::with_theme(theme)
-        .with_prompt("  Round cooldown (minutes, e.g. 120)")
-        .default(cfg.servers[idx].round_cooldown_min.to_string())
-        .interact_on(term)
-        .unwrap_or_else(|_| cfg.servers[idx].round_cooldown_min.to_string());
-
-    cfg.servers[idx].human_min_delay_s = min.trim().parse().unwrap_or(60);
-    cfg.servers[idx].human_jitter_s = jitter.trim().parse().unwrap_or(90);
-    cfg.servers[idx].human_messages = msgs;
-    cfg.servers[idx].human_msg_interval_min = interval.trim().parse().unwrap_or(60);
-    cfg.servers[idx].round_cooldown_min = cooldown.trim().parse().unwrap_or(120);
     cfg.save();
-
-    println!("\n  {} Humanizer saved.", style("✅").green());
+    println!("\n  {} Saved.", style("✅").green());
     pause(term);
 }
-
-// ── channel / guild editor ─────────────────────────────────────────────────────
 
 fn channel_editor(term: &Term, theme: &ColorfulTheme, cfg: &mut CliConfig, idx: usize) {
     term.clear_screen().ok();
     print_header();
-    println!("  {} Edit connection — {}\n", style("✎").cyan(), style(&cfg.servers[idx].name).bold());
-
-    let ch: String = Input::with_theme(theme)
+    cfg.servers[idx].bump_channel_id = Input::<String>::with_theme(theme)
         .with_prompt("  Bump channel ID")
         .default(cfg.servers[idx].bump_channel_id.clone())
-        .interact_on(term)
-        .unwrap_or_else(|_| cfg.servers[idx].bump_channel_id.clone());
-
-    let gid: String = Input::with_theme(theme)
+        .interact_on(term).unwrap_or_else(|_| cfg.servers[idx].bump_channel_id.clone())
+        .trim().to_string();
+    cfg.servers[idx].guild_id = Input::<String>::with_theme(theme)
         .with_prompt("  Guild ID")
         .default(cfg.servers[idx].guild_id.clone())
-        .interact_on(term)
-        .unwrap_or_else(|_| cfg.servers[idx].guild_id.clone());
-
-    cfg.servers[idx].bump_channel_id = ch.trim().to_string();
-    cfg.servers[idx].guild_id = gid.trim().to_string();
+        .interact_on(term).unwrap_or_else(|_| cfg.servers[idx].guild_id.clone())
+        .trim().to_string();
     cfg.save();
-
     println!("\n  {} Saved.", style("✅").green());
     pause(term);
 }
@@ -476,285 +574,201 @@ fn setup_wizard(term: &Term, theme: &ColorfulTheme) -> Option<ServerProfile> {
     print_header();
     println!("  {} Setup new server\n", style("+ New Server").green().bold());
 
-    let name: String = match Input::with_theme(theme)
-        .with_prompt("  Server name (e.g. My Discord)")
-        .interact_on(term)
-    {
-        Ok(n) => n,
-        Err(_) => return None,
-    };
-
+    let name = Input::<String>::with_theme(theme).with_prompt("  Server name").interact_on(term).ok()?;
     println!();
-    println!("  {} Your Discord user token (not a bot token).", style("ℹ").cyan().dim());
-    println!("  {} Get it from browser DevTools → Application → localStorage → token\n", style("  ").dim());
 
-    let token: String = match Password::with_theme(theme)
+    let token = Password::with_theme(theme)
         .with_prompt("  Discord token (hidden)")
-        .interact_on(term)
-    {
-        Ok(t) => t.trim().to_string(),
-        Err(_) => return None,
-    };
-
-    if token.is_empty() {
-        println!("\n  {} Token cannot be empty.", style("✕").red());
-        pause(term);
-        return None;
-    }
+        .interact_on(term).ok()?;
+    let token = token.trim().to_string();
+    if token.is_empty() { return None; }
 
     println!();
-    let bump_channel_id: String = match Input::<String>::with_theme(theme)
+    let channel_id = Input::<String>::with_theme(theme)
         .with_prompt("  Bump channel ID")
-        .interact_on(term)
-    {
-        Ok(c) => c.trim().to_string(),
-        Err(_) => return None,
-    };
+        .interact_on(term).ok()?.trim().to_string();
 
-    let guild_id: String = match Input::<String>::with_theme(theme)
-        .with_prompt("  Guild ID (your server's ID)")
-        .interact_on(term)
-    {
-        Ok(g) => g.trim().to_string(),
-        Err(_) => return None,
-    };
+    let guild_id = Input::<String>::with_theme(theme)
+        .with_prompt("  Guild ID")
+        .interact_on(term).ok()?.trim().to_string();
 
-    // Extra tokens
     println!();
-    println!("  {} Add extra tokens for humanizer rotation.", style("ℹ").cyan().dim());
-    println!("  {} Press Enter with blank input to skip.\n", style("  ").dim());
-
-    let mut extra_tokens: Vec<String> = Vec::new();
+    println!("  {} Extra tokens for rotation — blank to finish\n", style("ℹ").dim());
+    let mut extra_tokens = Vec::new();
     loop {
-        let t: String = match Password::with_theme(theme)
-            .with_prompt(format!("  Extra token {} (blank to finish)", extra_tokens.len() + 1))
+        let t = Password::with_theme(theme)
+            .with_prompt(format!("  Extra token {} (blank to skip)", extra_tokens.len() + 1))
             .allow_empty_password(true)
             .interact_on(term)
-        {
-            Ok(t) => t.trim().to_string(),
-            Err(_) => break,
-        };
-        if t.is_empty() {
-            break;
-        }
+            .unwrap_or_default()
+            .trim().to_string();
+        if t.is_empty() { break; }
         extra_tokens.push(t);
-        println!("  {} Added. Total pool: {} token(s).", style("✓").green(), extra_tokens.len() + 1);
+        println!("  {} Pool: {} token(s)", style("✓").green(), extra_tokens.len() + 1);
     }
 
-    // Humanizer defaults
     println!();
-    println!("  {} Humanizer settings (press Enter for defaults):\n", style("⚙").cyan().dim());
-
-    let min: String = Input::with_theme(theme)
-        .with_prompt("  Min delay between bumps (seconds)")
+    let min_s: u64 = Input::<String>::with_theme(theme)
+        .with_prompt("  Min delay between bumps (s) [60]")
         .default("60".into())
-        .interact_on(term)
-        .unwrap_or_else(|_| "60".into());
+        .interact_on(term).unwrap_or_else(|_| "60".into())
+        .trim().parse().unwrap_or(60);
 
-    let jitter: String = Input::with_theme(theme)
-        .with_prompt("  Random extra jitter (seconds)")
+    let jitter: u64 = Input::<String>::with_theme(theme)
+        .with_prompt("  Jitter (s) [90]")
         .default("90".into())
-        .interact_on(term)
-        .unwrap_or_else(|_| "90".into());
+        .interact_on(term).unwrap_or_else(|_| "90".into())
+        .trim().parse().unwrap_or(90);
 
     let vent = Confirm::with_theme(theme)
         .with_prompt("  Send random vent messages in channel?")
         .default(true)
-        .interact_on(term)
-        .unwrap_or(true);
-
-    println!();
+        .interact_on(term).unwrap_or(true);
 
     let profile = ServerProfile {
         id: new_id(),
-        name,
-        token,
-        extra_tokens,
-        bump_channel_id,
+        name, token, extra_tokens,
+        bump_channel_id: channel_id,
         guild_id,
-        human_min_delay_s: min.trim().parse().unwrap_or(60),
-        human_jitter_s: jitter.trim().parse().unwrap_or(90),
+        human_min_delay_s: min_s,
+        human_jitter_s: jitter,
         human_messages: vent,
         human_msg_interval_min: 60,
         round_cooldown_min: 120,
     };
 
-    // Confirm
-    println!("  {} Server summary:\n", style("→").cyan());
+    println!();
+    println!("  {} Summary:\n", style("→").cyan());
     println!("    Name:    {}", style(&profile.name).bold());
     println!("    Token:   {}…{}", &profile.token[..profile.token.len().min(14)], &profile.token[profile.token.len().saturating_sub(6)..]);
     println!("    Channel: {}", profile.bump_channel_id);
     println!("    Guild:   {}", profile.guild_id);
     println!("    Pool:    {} token(s)", 1 + profile.extra_tokens.len());
-    println!("    Delay:   {}s + 0–{}s random", profile.human_min_delay_s, profile.human_jitter_s);
+    println!("    Delay:   {}s + 0–{}s", profile.human_min_delay_s, profile.human_jitter_s);
     println!();
 
     let ok = Confirm::with_theme(theme)
-        .with_prompt("  Save this server?")
+        .with_prompt("  Save?")
         .default(true)
-        .interact_on(term)
-        .unwrap_or(false);
+        .interact_on(term).unwrap_or(false);
 
     if ok { Some(profile) } else { None }
 }
 
-// ── bump runner ────────────────────────────────────────────────────────────────
+// ── headless bump loop ─────────────────────────────────────────────────────────
 
 const VENT_MSGS: &[&str] = &[
-    "it sucks doing this all day 💀", "too much work fr", "this shit bruh 😭",
-    "working too long, notice me", "another day, another bump 😮‍💨",
-    "this never ends does it", "im literally going insane rn",
-    "certified grinder fr fr no cap 🫡", "bump go brrr 💀",
-    "still alive, barely 💀", "send help 😭",
+    "it sucks doing this all day 💀", "too much work fr",
+    "this shit bruh 😭", "working too long, notice me",
+    "another day, another bump 😮‍💨", "this never ends does it",
+    "im literally going insane rn", "certified grinder fr fr no cap 🫡",
+    "bump go brrr 💀", "still alive, barely 💀", "send help 😭",
     "if i bump one more time i might lose it 😭",
     "the grind never stops 🤞", "yall don't even appreciate this smh",
     "okay im not okay 💀",
 ];
 
 fn random_vent() -> &'static str {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let seed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos() as usize;
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default().subsec_nanos() as usize;
     VENT_MSGS[seed % VENT_MSGS.len()]
 }
 
-fn run_server_interactive(term: &Term, profile: ServerProfile) {
-    term.clear_screen().ok();
-    print_header();
-
-    println!("  {} Starting bumper for {}\n", style("▶").green().bold(), style(&profile.name).bold().cyan());
-    println!("  {} Press {} to stop.\n", style("ℹ").dim(), style("Ctrl+C").bold());
-
-    // Convert profile to Settings for the existing bump infrastructure
-    let mut settings = Settings::default();
-    settings.user_token = profile.token.clone();
-    settings.bump_channel_id = profile.bump_channel_id.clone();
-    settings.guild_id = profile.guild_id.clone();
-    settings.extra_tokens = profile.extra_tokens.clone();
-    settings.human_min_delay_s = profile.human_min_delay_s;
-    settings.human_jitter_s = profile.human_jitter_s;
-    settings.human_messages = profile.human_messages;
-    settings.human_msg_interval_min = profile.human_msg_interval_min;
-    settings.round_cooldown_min = profile.round_cooldown_min;
-    settings.token_kind = "raw".into();
-
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .expect("tokio runtime");
-
-    rt.block_on(bump_loop_cli(profile));
-}
-
-async fn bump_loop_cli(profile: ServerProfile) {
+async fn bump_loop_headless(profile: ServerProfile) {
     use discord_autobump::settings::SettingsStore;
 
-    // Build settings store from profile
-    let data_dir = std::path::PathBuf::from(format!("data_{}", &profile.id[..8_usize.min(profile.id.len())]));
+    let data_dir = base_dir().join(format!("autobump_data_{}", &profile.id[..8_usize.min(profile.id.len())]));
     std::fs::create_dir_all(&data_dir).ok();
 
     let store = SettingsStore::open(&data_dir);
     store.set_live_token(profile.token.clone(), "raw".into()).await;
-    store.save(discord_autobump::settings::SettingsPatch {
-        bump_channel_id: Some(profile.bump_channel_id.clone()),
-        guild_id: Some(profile.guild_id.clone()),
-        extra_tokens: Some(profile.extra_tokens.clone()),
-        human_min_delay_s: Some(profile.human_min_delay_s),
-        human_jitter_s: Some(profile.human_jitter_s),
-        human_messages: Some(profile.human_messages),
+    store.save(SettingsPatch {
+        bump_channel_id:        Some(profile.bump_channel_id.clone()),
+        guild_id:               Some(profile.guild_id.clone()),
+        extra_tokens:           Some(profile.extra_tokens.clone()),
+        human_min_delay_s:      Some(profile.human_min_delay_s),
+        human_jitter_s:         Some(profile.human_jitter_s),
+        human_messages:         Some(profile.human_messages),
         human_msg_interval_min: Some(profile.human_msg_interval_min),
-        round_cooldown_min: Some(profile.round_cooldown_min),
+        round_cooldown_min:     Some(profile.round_cooldown_min),
         ..Default::default()
     }).await;
 
     let bump_mgr = BumpManager::new(store.clone());
     let shutdown = Arc::new(Notify::new());
 
-    // Ctrl+C handler
-    let sd_clone = Arc::clone(&shutdown);
+    let sd = Arc::clone(&shutdown);
     tokio::spawn(async move {
         tokio::signal::ctrl_c().await.ok();
-        println!("\n\n  {} Stopping...", style("⏹").yellow());
-        sd_clone.notify_one();
+        println!("[autobump] stopping {}", chrono::Local::now().format("%H:%M:%S"));
+        sd.notify_one();
     });
 
-    let token_pool = build_token_pool(&profile);
-    println!("  {} {} token(s) in pool", style("🔑").cyan(), token_pool.len());
+    let token_pool = {
+        let mut pool = vec![profile.token.clone()];
+        for t in &profile.extra_tokens { if !t.is_empty() && !pool.contains(t) { pool.push(t.clone()); } }
+        pool
+    };
+
+    println!("[autobump] starting {} | {} token(s)", profile.name, token_pool.len());
 
     // Connect gateway
-    let gw = DiscordClient::new(
-        &profile.token, "raw",
-        &profile.bump_channel_id, &profile.guild_id,
-    );
+    let gw = DiscordClient::new(&profile.token, "raw", &profile.bump_channel_id, &profile.guild_id);
     let (msg_tx, mut msg_rx) = tokio::sync::mpsc::channel(512);
-    let gw_client = gw.clone();
-    let gw_tx = msg_tx.clone();
+    let gw2 = gw.clone();
+    let tx2 = msg_tx.clone();
     tokio::spawn(async move {
         loop {
-            if let Err(e) = gw_client.connect_gateway(gw_tx.clone()).await {
-                eprintln!("  gateway: {e}");
+            if let Err(e) = gw2.connect_gateway(tx2.clone()).await {
+                println!("[autobump] gateway error: {e}");
             }
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
     });
 
-    println!("  {} Connecting to Discord gateway...", style("⟳").dim());
+    println!("[autobump] connecting gateway...");
     tokio::time::sleep(Duration::from_secs(8)).await;
-    println!("  {} Connected — logged in.\n", style("✅").green());
+    println!("[autobump] gateway ready");
 
     let services = config::all_services(&[]);
-    println!("  {} {} bots ready to bump\n", style("🤖").cyan(), services.len());
-
     let mut bump_counter: usize = 0;
 
-    loop {
-        // Check shutdown (non-blocking)
+    'outer: loop {
+        // Non-blocking shutdown check
         {
-            let mut did_shutdown = false;
+            let mut hit = false;
             tokio::select! {
                 biased;
-                () = shutdown.notified() => { did_shutdown = true; }
-                _ = tokio::time::sleep(Duration::from_millis(0)) => {}
+                () = shutdown.notified() => { hit = true; }
+                _ = tokio::time::sleep(Duration::ZERO) => {}
             }
-            if did_shutdown { break; }
+            if hit { break 'outer; }
         }
 
         let cfg = store.load().await;
         let active: Vec<_> = services.iter().filter(|s| !s.bot_id.is_empty()).collect();
-        let due: Vec<_> = {
-            let mut d = Vec::new();
-            for s in &active {
-                if bump_mgr.is_ready(&s.id).await { d.push(*s); }
-            }
-            d
-        };
+
+        let mut due = Vec::new();
+        for s in &active { if bump_mgr.is_ready(&s.id).await { due.push(*s); } }
 
         if due.is_empty() {
-            // Find next ready time
             let mut min_ms: i64 = i64::MAX;
             for s in &services {
                 let ms = bump_mgr.ms_until_ready(&s.id).await;
                 if ms < min_ms { min_ms = ms; }
             }
             if min_ms == i64::MAX { min_ms = cfg.round_cooldown_min as i64 * 60_000; }
-            let min_wait = min_ms.max(30_000);
-            println!("  {} All bots on cooldown — next check in {}m {}s",
-                style("⏳").yellow(),
-                min_wait / 60_000,
-                (min_wait % 60_000) / 1000
-            );
+            let wait = min_ms.max(60_000) as u64;
+            println!("[autobump] {} cooldown — sleeping {}m {}s", chrono::Local::now().format("%H:%M:%S"), wait/60_000, (wait%60_000)/1000);
             tokio::select! {
-                () = tokio::time::sleep(Duration::from_millis(min_wait as u64)) => {}
+                () = tokio::time::sleep(Duration::from_millis(wait)) => {}
                 () = shutdown.notified() => break,
             }
             continue;
         }
 
-        println!(
-            "  {} Round start — {} bots due | {} token(s)",
-            style(chrono::Local::now().format("%H:%M:%S")).dim(),
-            due.len(),
-            token_pool.len()
-        );
+        println!("[autobump] {} round — {} due | {} tokens", chrono::Local::now().format("%H:%M:%S"), due.len(), token_pool.len());
 
         let total = due.len();
         for (i, svc) in due.iter().enumerate() {
@@ -762,83 +776,65 @@ async fn bump_loop_cli(profile: ServerProfile) {
             bump_counter += 1;
 
             let client = DiscordClient::new(token, "raw", &cfg.bump_channel_id, &cfg.guild_id);
-
-            print!("  {:>2}/{} {} — bumping... ", i + 1, total, style(&svc.name).bold());
+            println!("[autobump] {:>2}/{} {} — bumping...", i+1, total, svc.name);
 
             match client.send_slash(&svc.bot_id, &svc.command).await {
                 Err(e) => {
-                    println!("{} {}", style("✕").red(), style(e).dim());
+                    println!("[autobump] {} ✕ {}", svc.name, e);
                     bump_mgr.record_success(&svc.id).await;
                 }
                 Ok(()) => {
-                    // Wait for reply
                     let result = tokio::time::timeout(Duration::from_secs(15), async {
                         loop {
                             if let Some(msg) = msg_rx.recv().await {
                                 if msg.author_id == svc.bot_id {
-                                    let det = detect(svc, &msg.raw);
-                                    if det.result != DetectionKind::Unknown {
-                                        return Some(det);
-                                    }
+                                    let d = detect(svc, &msg.raw);
+                                    if d.result != DetectionKind::Unknown { return Some(d); }
                                 }
                             } else { return None; }
                         }
                     }).await;
 
                     match result {
-                        Ok(Some(det)) => match det.result {
+                        Ok(Some(d)) => match d.result {
                             DetectionKind::Success => {
                                 bump_mgr.record_success(&svc.id).await;
-                                println!("{}", style("✅ bumped").green());
+                                println!("[autobump] {} ✅ bumped", svc.name);
                             }
                             DetectionKind::Cooldown => {
-                                let mins = det.remaining_ms.map_or(0, |ms| ms / 60_000);
-                                bump_mgr.record_cooldown(&svc.id, det.remaining_ms).await;
-                                println!("{} {}m left", style("⏳").yellow(), mins);
+                                let m = d.remaining_ms.map_or(0, |ms| ms/60_000);
+                                bump_mgr.record_cooldown(&svc.id, d.remaining_ms).await;
+                                println!("[autobump] {} ⏳ cooldown ~{}m", svc.name, m);
                             }
-                            _ => {
-                                bump_mgr.record_success(&svc.id).await;
-                                println!("{}", style("⚠ provisional").yellow());
-                            }
+                            _ => { bump_mgr.record_success(&svc.id).await; println!("[autobump] {} ⚠ provisional", svc.name); }
                         },
-                        _ => {
-                            bump_mgr.record_success(&svc.id).await;
-                            println!("{}", style("⚠ no reply — provisional").dim());
-                        }
+                        _ => { bump_mgr.record_success(&svc.id).await; println!("[autobump] {} ⚠ no reply", svc.name); }
                     }
                 }
             }
 
-            // Human delay between bots
             if i + 1 < total {
                 use rand::Rng;
-                let jitter = if cfg.human_jitter_s > 0 {
-                    rand::thread_rng().gen_range(0..=cfg.human_jitter_s)
-                } else { 0 };
-                let wait = cfg.human_min_delay_s + jitter;
-                print!("  {} Waiting {}s before next bot...", style("⏱").dim(), wait);
-                std::io::Write::flush(&mut std::io::stdout()).ok();
+                let j = if cfg.human_jitter_s > 0 { rand::thread_rng().gen_range(0..=cfg.human_jitter_s) } else { 0 };
+                let w = cfg.human_min_delay_s + j;
+                println!("[autobump] waiting {}s before next bot...", w);
                 tokio::select! {
-                    () = tokio::time::sleep(Duration::from_secs(wait)) => {}
-                    () = shutdown.notified() => {
-                        println!();
-                        return;
-                    }
+                    () = tokio::time::sleep(Duration::from_secs(w)) => {}
+                    () = shutdown.notified() => break 'outer,
                 }
-                print!("\r{}\r", " ".repeat(60));
             }
         }
 
-        println!("  {} Round complete.\n", style("✔").green());
+        println!("[autobump] round complete");
 
-        // Vent message?
+        // Maybe send vent message
         if cfg.human_messages {
             use rand::Rng;
             if rand::thread_rng().gen_bool(0.3) {
                 let msg = random_vent();
-                let client = DiscordClient::new(&profile.token, "raw", &cfg.bump_channel_id, &cfg.guild_id);
-                if let Ok(()) = client.send_message(&cfg.bump_channel_id, msg).await {
-                    println!("  {} Sent: {}\n", style("💬").dim(), style(msg).italic().dim());
+                let c = DiscordClient::new(&profile.token, "raw", &cfg.bump_channel_id, &cfg.guild_id);
+                if c.send_message(&cfg.bump_channel_id, msg).await.is_ok() {
+                    println!("[autobump] vent: {msg}");
                 }
             }
         }
@@ -849,85 +845,21 @@ async fn bump_loop_cli(profile: ServerProfile) {
             let ms = bump_mgr.ms_until_ready(&s.id).await;
             if ms < min_ms { min_ms = ms; }
         }
-        let wait_ms = min_ms.max(60_000).min(cfg.round_cooldown_min as i64 * 60_000 + 15_000);
-        println!("  {} Sleeping {}m {}s until next round...\n",
-            style("💤").dim(),
-            wait_ms / 60_000,
-            (wait_ms % 60_000) / 1000
-        );
-
+        let wait = min_ms.max(60_000).min(cfg.round_cooldown_min as i64 * 60_000 + 15_000) as u64;
+        println!("[autobump] sleeping {}m {}s until next round", wait/60_000, (wait%60_000)/1000);
         tokio::select! {
-            () = tokio::time::sleep(Duration::from_millis(wait_ms as u64)) => {}
+            () = tokio::time::sleep(Duration::from_millis(wait)) => {}
             () = shutdown.notified() => break,
         }
     }
 
-    println!("\n  {} Bumper stopped for {}.\n", style("⏹").yellow(), style(&profile.name).bold());
-}
-
-// ── start all servers ──────────────────────────────────────────────────────────
-
-fn start_all_servers(term: &Term, profiles: Vec<ServerProfile>) {
-    term.clear_screen().ok();
-    print_header();
-    println!("  {} Starting {} servers simultaneously\n", style("▶").green().bold(), profiles.len());
-    println!("  {} Press {} to stop all.\n", style("ℹ").dim(), style("Ctrl+C").bold());
-
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .expect("tokio runtime");
-
-    rt.block_on(async {
-        let shutdown = Arc::new(Notify::new());
-        let sd = Arc::clone(&shutdown);
-
-        tokio::spawn(async move {
-            tokio::signal::ctrl_c().await.ok();
-            println!("\n  {} Stopping all...", style("⏹").yellow());
-            sd.notify_one();
-        });
-
-        // Stagger starts by 3s to avoid gateway rate limits
-        let mut handles: Vec<tokio::task::JoinHandle<()>> = Vec::new();
-        for (i, profile) in profiles.into_iter().enumerate() {
-            let _sd = Arc::clone(&shutdown);
-            let delay = (i as u64) * 3;
-            let handle = tokio::spawn(async move {
-                    if delay > 0 {
-                        tokio::time::sleep(Duration::from_secs(delay)).await;
-                    }
-                    println!("  {} Starting {} ...", style("▶").green(), style(&profile.name).bold());
-                    bump_loop_cli(profile).await;
-                });
-            handles.push(handle);
-        }
-
-        for h in handles {
-            h.await.ok();
-        }
-    });
-}
-
-// ── helpers ────────────────────────────────────────────────────────────────────
-
-fn build_token_pool(profile: &ServerProfile) -> Vec<String> {
-    let mut pool = vec![profile.token.clone()];
-    for t in &profile.extra_tokens {
-        if !t.is_empty() && !pool.contains(t) {
-            pool.push(t.clone());
-        }
-    }
-    pool
-}
-
-fn truncate(s: &str, max: usize) -> String {
-    if s.len() <= max { s.to_string() } else { format!("{}…", &s[..max]) }
+    println!("[autobump] stopped {}", profile.name);
 }
 
 fn pause(term: &Term) {
-    let _ = dialoguer::Input::<String>::new()
+    Input::<String>::new()
         .with_prompt("  Press Enter to continue")
         .allow_empty(true)
-        .interact_on(term);
+        .interact_on(term)
+        .ok();
 }
