@@ -58,7 +58,56 @@ pub fn load_setup(data_dir: &std::path::PathBuf) -> std::collections::HashMap<St
     std::collections::HashMap::new()
 }
 
-// ── owner management ───────────────────────────────────────────────────────────
+// ── help text ──────────────────────────────────────────────────────────────────
+
+const HELP_ALL: &str = "**AutoBump Commands**\n\
+> Owner-only commands — only you and users you grant can run these.\n\
+\n\
+**Server Setup**\n\
+`create server <name>` — guided setup wizard\n\
+`set channel <id>` — set bump channel\n\
+`set delay <s>` — humanizer min delay\n\
+`set cooldown <min>` — round cooldown\n\
+\n\
+**Bumping**\n\
+`start` — start bumping 24/7\n\
+`stop` — pause bumping\n\
+`status` — show current status\n\
+`scan` — rescan bots in channel\n\
+\n\
+**Bot Management**\n\
+`add bot <@mention or id>` — add bump bot\n\
+`remove bot <@mention or id>` — remove bot\n\
+`bots` — list all bots\n\
+\n\
+**Other**\n\
+`ping` — check if bot is alive\n\
+`info` — show server config\n\
+`owner @user` — grant owner to user\n\
+`servers` — list configured servers\n\
+\n\
+-# Type **@bot help <command>** for detailed info on any command.";
+
+fn cmd_help(cmd: &str) -> &'static str {
+    match cmd {
+        "start" => "**Command: start**\nStart the bump loop — sends `/bump` to all configured bots every cooldown cycle.\n\n**Parameters:** none\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot start\nExample: @Queen`Diyaaa start\n```",
+        "stop" => "**Command: stop**\nPause bumping. The bot stays online but won't send any bump commands.\n\n**Parameters:** none\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot stop\nExample: @Queen`Diyaaa stop\n```",
+        "status" => "**Command: status**\nShow current bot status — running/stopped, active token count.\n\n**Parameters:** none\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot status\nExample: @Queen`Diyaaa status\n```",
+        "scan" => "**Command: scan**\nClears the bot cache and rescans the guild for all bots that have a `/bump` command.\n\n**Parameters:** none\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot scan\nExample: @Queen`Diyaaa scan\n```",
+        "add bot" | "add" => "**Command: add bot**\nAdd a bump bot to the rotation. Accepts a bot mention or raw bot ID.\n\n**Parameters:** `<@bot mention>` or `<bot id>`\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot add bot <@mention or id>\nExample: @Queen`Diyaaa add bot @DISBOARD\nExample: @Queen`Diyaaa add bot 302050872383242240\n```",
+        "remove bot" | "remove" => "**Command: remove bot**\nRemove a bump bot from the rotation. Only works on custom-added bots (built-ins cannot be removed).\n\n**Parameters:** `<@bot mention>` or `<bot id>`\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot remove bot <@mention or id>\nExample: @Queen`Diyaaa remove bot @DISBOARD\n```",
+        "set channel" | "channel" => "**Command: set channel**\nSet the bump channel where slash commands are sent. The channel must have all bump bots present.\n\n**Parameters:** `<channel id>`\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot set channel <id>\nExample: @Queen`Diyaaa set channel 1234567890\n```",
+        "set delay" | "delay" => "**Command: set delay**\nSet the minimum delay between individual bot bumps. Combined with random jitter for human-like behavior.\n\n**Parameters:** `<seconds>`\n**Owner only:** yes\n**Recommended:** 60–120 seconds\n**Usage**\n```\nSyntax:  @bot set delay <seconds>\nExample: @Queen`Diyaaa set delay 90\n```",
+        "set cooldown" | "cooldown" => "**Command: set cooldown**\nSet how long to wait after completing a full bump round before starting the next one.\n\n**Parameters:** `<minutes>`\n**Owner only:** yes\n**Default:** 120 minutes\n**Usage**\n```\nSyntax:  @bot set cooldown <minutes>\nExample: @Queen`Diyaaa set cooldown 120\n```",
+        "owner" => "**Command: owner**\nGrant another user permission to run bot commands. The hardcoded owner always retains control.\n\n**Parameters:** `<@user mention>`\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot owner <@user>\nExample: @Queen`Diyaaa owner @YourFriend\n```",
+        "create server" | "create" => "**Command: create server**\nStart the guided server setup wizard. The bot will ask for guild ID, channel ID, and token step by step.\n\n**Parameters:** `<server name>`\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot create server <name>\nExample: @Queen`Diyaaa create server Indian Hub\n```",
+        "info" => "**Command: info**\nShow the current server configuration — channel, delay, cooldown, and token count.\n\n**Parameters:** none\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot info\nExample: @Queen`Diyaaa info\n```",
+        "bots" => "**Command: bots**\nList all bump bots currently configured — name, ID, and whether built-in or custom.\n\n**Parameters:** none\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot bots\nExample: @Queen`Diyaaa bots\n```",
+        "servers" => "**Command: servers**\nList all server profiles configured in this bot instance.\n\n**Parameters:** none\n**Owner only:** yes\n**Usage**\n```\nSyntax:  @bot servers\nExample: @Queen`Diyaaa servers\n```",
+        "ping" => "**Command: ping**\nCheck if the bot is alive and responding.\n\n**Parameters:** none\n**Owner only:** no\n**Usage**\n```\nSyntax:  @bot ping\nExample: @Queen`Diyaaa ping\n```",
+        _ => HELP_ALL,
+    }
+}
 
 /// The permanent hardcoded owner — always has permission regardless of DB.
 pub const HARDCODED_OWNER: &str = "219588722939789315";
@@ -112,6 +161,7 @@ pub enum BumpControl {
 pub enum Cmd {
     Hello,
     Help,
+    HelpCmd(String),
     Ping,
     CreateServer(String), // replaces Setup
     Info,
@@ -155,6 +205,7 @@ fn match_cmd(rest: &str) -> Cmd {
         "" | "hello" | "hi" | "hey" => Cmd::Hello,
         "help"   => Cmd::Help,
         "ping"   => Cmd::Ping,
+        s if s.starts_with("help ") => Cmd::HelpCmd(rest["help ".len()..].trim().to_string()),
         "info"   => Cmd::Info,
         "start"  => Cmd::Start,
         "stop" | "pause" => Cmd::Stop,
@@ -224,13 +275,13 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
     }
 
     match cmd {
-        Cmd::Hello => reply(ctx, "-# hey, what can i help you with").await,
+        Cmd::Hello => reply(ctx, "**AutoBump** is online.\n-# Type `help` to see all commands, or `help <command>` for details on a specific one.").await,
 
         Cmd::Ping => reply(ctx, "-# pong").await,
 
-        Cmd::Help => reply(ctx,
-            "-# create server <name> | ping | info | start | stop | status | scan\n-# add bot @bot | remove bot @bot | owner @user\n-# set channel <id> | set delay <s> | set cooldown <min>"
-        ).await,
+        Cmd::Help => reply(ctx, HELP_ALL).await,
+
+        Cmd::HelpCmd(cmd) => reply(ctx, cmd_help(&cmd.to_lowercase())).await,
 
         Cmd::Info => {
             let cfg = ctx.store.load().await;
@@ -515,7 +566,8 @@ pub async fn handle_setup_reply(
     true
 }
 
-/// Reply to a message with Discord's message reference (threads the reply).
+/// Reply to a message. Rich messages (containing ** or ```) are sent as-is.
+/// Short single-line replies keep the -# subtext prefix.
 async fn reply(ctx: &CommandContext<'_>, text: &str) {
     let payload = serde_json::json!({
         "content": text,
@@ -526,6 +578,5 @@ async fn reply(ctx: &CommandContext<'_>, text: &str) {
         }
     });
     let url = format!("https://discord.com/api/v10/channels/{}/messages", ctx.channel_id);
-    // Use the client's internal http — we re-use send_message for simplicity
     ctx.client.send_message_payload(&url, payload).await.ok();
 }
