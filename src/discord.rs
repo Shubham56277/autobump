@@ -599,7 +599,20 @@ impl DiscordClient {
         }
     }
 
-    /// Scan a channel for all bots that expose a /bump slash command.
+    /// Pre-seed the command cache from discovered bot data.
+    /// Call this before bumping to avoid fetching the guild index per interaction.
+    pub async fn seed_cache(&self, bot_id: &str, command: &str, cmd_id: &str, version: &str) {
+        use std::collections::HashMap;
+        let key = format!("{bot_id}:{command}");
+        // CachedCommand is private — rebuild the type inline via insert through send_slash path
+        // Store via the existing cache structure
+        self.command_cache.write().await.insert(key, CachedCommand {
+            id: cmd_id.to_string(),
+            version: version.to_string(),
+            application_id: bot_id.to_string(),
+            name: command.to_string(),
+        });
+    }
     /// Returns (bot_id, bot_name, command_id, command_version) for each discovered bot.
     pub async fn scan_bump_bots(
         &self,

@@ -391,6 +391,7 @@ fn server_menu(term: &Term, theme: &ColorfulTheme, cfg: &mut CliConfig, idx: usi
                 format!("  {} Edit channel/guild", style("✎").dim()),
                 format!("  {} Rename",         style("✎").dim()),
                 format!("  {} Delete server",  style("✕").red()),
+                format!("  {} Rescan bots for this server", style("⟳").cyan()),
                 format!("  {} Back",           style("←").dim()),
             ]
         };
@@ -466,6 +467,15 @@ fn server_menu(term: &Term, theme: &ColorfulTheme, cfg: &mut CliConfig, idx: usi
                     cfg.save();
                 }
                 7 => {
+                    // Rescan bots
+                    let data_dir = base_dir().join(format!("autobump_data_{}", &cfg.servers[idx].id[..8_usize.min(cfg.servers[idx].id.len())]));
+                    std::fs::create_dir_all(&data_dir).ok();
+                    // Delete cache so next start triggers fresh scan
+                    std::fs::remove_file(discovered_path(&data_dir)).ok();
+                    println!("\n  {} Bot cache cleared — will rescan on next start.", style("✅").green());
+                    pause(term);
+                }
+                8 => {
                     let ok = Confirm::with_theme(theme)
                         .with_prompt(format!("  Delete {}?", cfg.servers[idx].name))
                         .default(false)
@@ -663,6 +673,59 @@ fn setup_wizard(term: &Term, theme: &ColorfulTheme) -> Option<ServerProfile> {
     if ok { Some(profile) } else { None }
 }
 
+// ── bot discovery cache ────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct DiscoveredBot {
+    bot_id: String,
+    name: String,
+    cmd_id: String,
+    cmd_version: String,
+}
+
+fn discovered_path(data_dir: &PathBuf) -> PathBuf {
+    data_dir.join("discovered_bots.json")
+}
+
+fn load_discovered(data_dir: &PathBuf) -> Option<Vec<DiscoveredBot>> {
+    let text = std::fs::read_to_string(discovered_path(data_dir)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn save_discovered(data_dir: &PathBuf, bots: &[DiscoveredBot]) {
+    if let Ok(json) = serde_json::to_string_pretty(bots) {
+        std::fs::write(discovered_path(data_dir), json).ok();
+    }
+}
+
+async fn scan_and_cache(
+    client: &DiscordClient,
+    channel_id: &str,
+    data_dir: &PathBuf,
+) -> Vec<DiscoveredBot> {
+    println!("[autobump] scanning guild for /bump bots...");
+    match client.scan_bump_bots(channel_id).await {
+        Ok(found) => {
+            let bots: Vec<DiscoveredBot> = found
+                .iter()
+                .map(|(bid, name, cid, cver)| DiscoveredBot {
+                    bot_id:      bid.clone(),
+                    name:        name.clone(),
+                    cmd_id:      cid.clone(),
+                    cmd_version: cver.clone(),
+                })
+                .collect();
+            save_discovered(data_dir, &bots);
+            println!("[autobump] found {} bots — saved to cache", bots.len());
+            bots
+        }
+        Err(e) => {
+            println!("[autobump] scan failed: {e}");
+            Vec::new()
+        }
+    }
+}
+
 // ── headless bump loop ─────────────────────────────────────────────────────────
 
 const VENT_MSGS: &[&str] = &[
@@ -721,7 +784,7 @@ async fn bump_loop_headless(profile: ServerProfile) {
 
     println!("[autobump] starting {} | {} token(s)", profile.name, token_pool.len());
 
-    // Connect gateway
+    // Gateway (primary token only — just for listening to bot replies)
     let gw = DiscordClient::new(&profile.token, "raw", &profile.bump_channel_id, &profile.guild_id);
     let (msg_tx, mut msg_rx) = tokio::sync::mpsc::channel(512);
     let gw2 = gw.clone();
@@ -739,8 +802,43 @@ async fn bump_loop_headless(profile: ServerProfile) {
     tokio::time::sleep(Duration::from_secs(8)).await;
     println!("[autobump] gateway ready");
 
-    let services = config::all_services(&[]);
+    // Load or scan discovered bots (once at startup, cached to disk)
+    let mut discovered = match load_discovered(&data_dir) {
+        Some(bots) if !bots.is_empty() => {
+            println!("[autobump] loaded {} bots from cache", bots.len());
+            bots
+        }
+        _ => scan_and_cache(&gw, &profile.bump_channel_id, &data_dir).await,
+    };
+
+    if discovered.is_empty() {
+        println!("[autobump] no bots found — check channel/guild ID and try rescan");
+        return;
+    }
+
+    // Build a fake-BumpService list from discovered bots (using default patterns)
+    let bump_services: Vec<discord_autobump::config::BumpService> = discovered.iter().map(|d| {
+        discord_autobump::config::BumpService {
+            id:               format!("disc_{}", d.bot_id),
+            name:             d.name.clone(),
+            bot_id:           d.bot_id.clone(),
+            command:          "bump".into(),
+            success_patterns: vec![
+                "bumped".into(), "successfully bumped".into(),
+                "bump done".into(), "bump successful".into(),
+                "server has been bumped".into(), "bump sent".into(),
+            ],
+            cooldown_patterns: vec![
+                "please wait".into(), "try again in".into(),
+                "cooldown".into(), "you need to wait".into(),
+                "hours remaining".into(), "wait".into(),
+            ],
+            is_extra: true,
+        }
+    }).collect();
+
     let mut bump_counter: usize = 0;
+    let mut consecutive_fails: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
 
     'outer: loop {
         // Non-blocking shutdown check
@@ -755,20 +853,30 @@ async fn bump_loop_headless(profile: ServerProfile) {
         }
 
         let cfg = store.load().await;
-        let active: Vec<_> = services.iter().filter(|s| !s.bot_id.is_empty()).collect();
+
+        // Bots with too many consecutive failures get skipped this round
+        let active: Vec<_> = bump_services.iter()
+            .filter(|s| {
+                let fails = consecutive_fails.get(&s.bot_id).copied().unwrap_or(0);
+                fails < 3  // skip after 3 consecutive fails
+            })
+            .collect();
 
         let mut due = Vec::new();
-        for s in &active { if bump_mgr.is_ready(&s.id).await { due.push(*s); } }
+        for s in &active {
+            if bump_mgr.is_ready(&s.id).await { due.push(*s); }
+        }
 
         if due.is_empty() {
             let mut min_ms: i64 = i64::MAX;
-            for s in &services {
+            for s in &bump_services {
                 let ms = bump_mgr.ms_until_ready(&s.id).await;
                 if ms < min_ms { min_ms = ms; }
             }
             if min_ms == i64::MAX { min_ms = cfg.round_cooldown_min as i64 * 60_000; }
             let wait = min_ms.max(60_000) as u64;
-            println!("[autobump] {} cooldown — sleeping {}m {}s", chrono::Local::now().format("%H:%M:%S"), wait/60_000, (wait%60_000)/1000);
+            println!("[autobump] {} cooldown — next in {}m {}s",
+                chrono::Local::now().format("%H:%M:%S"), wait/60_000, (wait%60_000)/1000);
             tokio::select! {
                 () = tokio::time::sleep(Duration::from_millis(wait)) => {}
                 () = shutdown.notified() => break,
@@ -776,22 +884,52 @@ async fn bump_loop_headless(profile: ServerProfile) {
             continue;
         }
 
-        println!("[autobump] {} round — {} due | {} tokens", chrono::Local::now().format("%H:%M:%S"), due.len(), token_pool.len());
+        println!("[autobump] {} round — {} due | {} tokens",
+            chrono::Local::now().format("%H:%M:%S"), due.len(), token_pool.len());
 
         let total = due.len();
         for (i, svc) in due.iter().enumerate() {
             let token = &token_pool[bump_counter % token_pool.len()];
             bump_counter += 1;
 
+            // Create client and pre-seed its command cache from our discovered data
             let client = DiscordClient::new(token, "raw", &cfg.bump_channel_id, &cfg.guild_id);
+            if let Some(d) = discovered.iter().find(|d| d.bot_id == svc.bot_id) {
+                client.seed_cache(&d.bot_id, "bump", &d.cmd_id, &d.cmd_version).await;
+            }
+
             println!("[autobump] {:>2}/{} {} — bumping...", i+1, total, svc.name);
 
             match client.send_slash(&svc.bot_id, &svc.command).await {
                 Err(e) => {
-                    println!("[autobump] {} ✕ {}", svc.name, e);
-                    bump_mgr.record_success(&svc.id).await;
+                    let fail_str = e.to_string();
+                    println!("[autobump] {} ✕ {}", svc.name, fail_str);
+
+                    if fail_str.contains("403") || fail_str.contains("Missing Permissions") {
+                        // 403: bot likely needs specific channel perms — skip permanently
+                        *consecutive_fails.entry(svc.bot_id.clone()).or_insert(0) += 1;
+                        let count = consecutive_fails[&svc.bot_id];
+                        if count >= 3 {
+                            println!("[autobump] {} disabled after {} 403 errors", svc.name, count);
+                        }
+                    } else if fail_str.contains("not found in index") || fail_str.contains("command-index") {
+                        // Command not in index — bot may have left. Re-scan next startup.
+                        println!("[autobump] {} not found in guild — will rescan on next start", svc.name);
+                        // Remove from discovered cache so next start triggers rescan
+                        discovered.retain(|d| d.bot_id != svc.bot_id);
+                        save_discovered(&data_dir, &discovered);
+                        *consecutive_fails.entry(svc.bot_id.clone()).or_insert(0) += 1;
+                    } else {
+                        bump_mgr.record_success(&svc.id).await; // provisional
+                    }
+
+                    // Don't delay if this was a hard failure — go to next bot immediately
+                    continue;
                 }
                 Ok(()) => {
+                    // Reset fail counter on success
+                    consecutive_fails.remove(&svc.bot_id);
+
                     let result = tokio::time::timeout(Duration::from_secs(15), async {
                         loop {
                             if let Some(msg) = msg_rx.recv().await {
@@ -814,13 +952,20 @@ async fn bump_loop_headless(profile: ServerProfile) {
                                 bump_mgr.record_cooldown(&svc.id, d.remaining_ms).await;
                                 println!("[autobump] {} ⏳ cooldown ~{}m", svc.name, m);
                             }
-                            _ => { bump_mgr.record_success(&svc.id).await; println!("[autobump] {} ⚠ provisional", svc.name); }
+                            _ => {
+                                bump_mgr.record_success(&svc.id).await;
+                                println!("[autobump] {} ⚠ provisional", svc.name);
+                            }
                         },
-                        _ => { bump_mgr.record_success(&svc.id).await; println!("[autobump] {} ⚠ no reply", svc.name); }
+                        _ => {
+                            bump_mgr.record_success(&svc.id).await;
+                            println!("[autobump] {} ⚠ no reply — provisional", svc.name);
+                        }
                     }
                 }
             }
 
+            // Human delay between bots (only after a successful interaction attempt)
             if i + 1 < total {
                 use rand::Rng;
                 let j = if cfg.human_jitter_s > 0 { rand::thread_rng().gen_range(0..=cfg.human_jitter_s) } else { 0 };
@@ -835,7 +980,7 @@ async fn bump_loop_headless(profile: ServerProfile) {
 
         println!("[autobump] round complete");
 
-        // Maybe send vent message
+        // Vent message
         if cfg.human_messages {
             use rand::Rng;
             if rand::thread_rng().gen_bool(0.3) {
@@ -849,7 +994,7 @@ async fn bump_loop_headless(profile: ServerProfile) {
 
         // Sleep until next round
         let mut min_ms: i64 = i64::MAX;
-        for s in &services {
+        for s in &bump_services {
             let ms = bump_mgr.ms_until_ready(&s.id).await;
             if ms < min_ms { min_ms = ms; }
         }
