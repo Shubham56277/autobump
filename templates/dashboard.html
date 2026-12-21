@@ -2,154 +2,126 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AutoBump — Dashboard</title>
+<title>AutoBump</title>
 <style>
-:root{
-  --bg:#0a0c10;--surface:#111318;--border:#1e2228;--border2:#2a2f3a;
-  --text:#e6edf3;--muted:#8b949e;--dim:#484f58;
-  --blue:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#f0883e;--yellow:#e3b341;
-  --green-bg:#1a3d22;--red-bg:#3d1a1a;--blue-bg:#1a2a3d;
-}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
-header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;height:56px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
-.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.05rem;color:var(--blue)}
-.logo svg{width:22px;height:22px}
-.header-actions{display:flex;align-items:center;gap:8px}
-.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:6px;border:1px solid var(--border2);background:var(--surface);color:var(--muted);cursor:pointer;font-size:.82rem;text-decoration:none;transition:all .15s}
-.btn:hover{color:var(--text);border-color:var(--muted)}
-.btn.primary{background:var(--green-bg);border-color:var(--green);color:var(--green)}
-.btn.primary:hover{background:#265c2e}
-.btn.danger{background:var(--red-bg);border-color:var(--red);color:var(--red)}
-.status-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);flex-shrink:0}
-.status-dot.off{background:var(--red);box-shadow:0 0 6px var(--red)}
-.container{max-width:1100px;margin:0 auto;padding:24px}
-.progress-wrap{height:2px;background:var(--border);margin-bottom:24px;border-radius:1px}
-.progress-fill{height:100%;background:var(--blue);border-radius:1px;transition:width .1s linear}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:24px}
-.stat{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;text-align:center}
-.stat .n{font-size:2rem;font-weight:700;color:var(--blue);line-height:1}
-.stat .l{font-size:.7rem;color:var(--muted);margin-top:5px;text-transform:uppercase;letter-spacing:.06em}
-.quick-bar{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin-bottom:24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.quick-bar span{font-size:.82rem;color:var(--muted);margin-right:4px}
-.qa-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 14px;border-radius:6px;border:1px solid var(--border2);background:transparent;color:var(--text);cursor:pointer;font-size:.82rem;transition:all .15s}
-.qa-btn:hover{background:var(--border2)}
-.qa-btn.green{border-color:var(--green);color:var(--green)}
-.qa-btn.green:hover{background:var(--green-bg)}
-.qa-btn.red{border-color:var(--red);color:var(--red)}
-.qa-btn.red:hover{background:var(--red-bg)}
-.qa-btn.blue{border-color:var(--blue);color:var(--blue)}
-.qa-btn.blue:hover{background:var(--blue-bg)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px;transition:border-color .2s}
-.card.ready{border-color:var(--green)}
-.card.waiting{border-color:#3d2a1a}
-.card.error{border-color:#3d1a3d}
-.card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-.card-name{font-weight:600;font-size:.95rem;display:flex;align-items:center;gap:7px}
-.card-id{font-size:.65rem;color:var(--dim);font-family:monospace}
-.badge{font-size:.65rem;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}
-.badge.ready{background:var(--green-bg);color:var(--green)}
-.badge.waiting{background:#3d2a1a;color:var(--orange)}
-.badge.error{background:#3d1a3d;color:#c084fc}
-.countdown{font-size:2rem;font-weight:700;color:var(--orange);font-variant-numeric:tabular-nums;min-height:2.5rem;line-height:1;margin-bottom:10px}
-.countdown.ready-text{color:var(--green);font-size:1.4rem}
-.card-foot{display:flex;justify-content:space-between;align-items:center;font-size:.72rem;color:var(--muted);border-top:1px solid var(--border);padding-top:10px;margin-top:4px}
-.result-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
-.result-dot.success{background:var(--green)}
-.result-dot.cooldown{background:var(--orange)}
-.result-dot.skipped,.result-dot.null{background:var(--dim)}
-.result-dot.error{background:var(--red)}
-.modal-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;align-items:center;justify-content:center}
-.modal-backdrop.open{display:flex}
-.modal{background:var(--surface);border:1px solid var(--border2);border-radius:12px;padding:28px;width:420px;max-width:90vw}
-.modal h3{font-size:1rem;margin-bottom:16px;color:var(--blue)}
-.modal input{width:100%;background:var(--bg);border:1px solid var(--border2);color:var(--text);padding:9px 12px;border-radius:6px;font-size:.9rem;margin-bottom:12px}
-.modal input:focus{outline:none;border-color:var(--blue)}
-.modal-actions{display:flex;gap:8px;margin-top:4px}
-.modal-actions button{flex:1;padding:9px;border-radius:6px;border:none;cursor:pointer;font-size:.88rem;font-weight:600}
-.modal-actions .confirm{background:var(--green-bg);color:var(--green);border:1px solid var(--green)}
-.modal-actions .confirm:hover{background:#265c2e}
-.modal-actions .cancel{background:var(--border);color:var(--muted);border:1px solid var(--border2)}
-.msg-toast{position:fixed;bottom:24px;right:24px;padding:12px 18px;border-radius:8px;font-size:.85rem;font-weight:500;z-index:300;opacity:0;transform:translateY(10px);transition:all .2s}
-.msg-toast.show{opacity:1;transform:translateY(0)}
-.msg-toast.ok{background:#1f4a26;color:var(--green);border:1px solid var(--green)}
-.msg-toast.err{background:var(--red-bg);color:var(--red);border:1px solid var(--red)}
-.footer{font-size:.7rem;color:var(--dim);text-align:right;margin-top:16px}
+:root{--bg:#07080b;--s:#0f1117;--c:#171a22;--b:#1c2030;--b2:#252d3f;--t:#dde4f0;--m:#7a85a0;--d:#2e3650;--blue:#4d8ef5;--green:#2ecc89;--red:#e05252;--y:#e8a53a;--bd:#1a2240;--gd:#0d2a1a;--rd:#2a1010;--yd:#2a1f08}
+html,body{background:var(--bg);color:var(--t);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;font-size:14px}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--b2);border-radius:3px}
+header{background:var(--s);border-bottom:1px solid var(--b);height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;position:sticky;top:0;z-index:10}
+.logo{font-weight:800;font-size:.92rem;letter-spacing:.02em;color:var(--t);display:flex;align-items:center;gap:8px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 2.5s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+nav a{color:var(--m);font-size:.8rem;text-decoration:none;padding:5px 10px;border-radius:5px;margin-left:4px}
+nav a:hover,nav a.active{color:var(--t);background:var(--b)}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:20px}
+.stat{background:var(--s);border:1px solid var(--b);border-radius:9px;padding:14px 16px}
+.stat-label{font-size:.68rem;color:var(--m);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px}
+.stat-val{font-size:1.5rem;font-weight:700}
+.stat-sub{font-size:.7rem;color:var(--d);margin-top:2px}
+.section{background:var(--s);border:1px solid var(--b);border-radius:9px;padding:16px;margin-bottom:14px}
+.section-head{font-size:.72rem;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
+.bot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.bot-card{background:var(--bg);border:1px solid var(--b2);border-radius:7px;padding:11px 13px}
+.bot-card.ok{border-color:rgba(46,204,137,.25);background:#07160f}
+.bot-card.cd{border-color:rgba(255,255,255,.06)}
+.bot-name{font-weight:600;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bot-timer{font-size:.75rem;margin-top:3px;font-weight:600}
+.bot-timer.ok{color:var(--green)}
+.bot-timer.cd{color:var(--m)}
+.bot-bumps{font-size:.68rem;color:var(--d);margin-top:2px}
+.badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:.68rem;font-weight:700}
+.bg{background:var(--gd);color:var(--green)}
+.br{background:var(--rd);color:var(--red)}
+.bb{background:var(--bd);color:var(--blue)}
+.by{background:var(--yd);color:var(--y)}
+.user-card{background:var(--bg);border:1px solid var(--b2);border-radius:9px;overflow:hidden;margin-bottom:14px}
+.user-banner{height:56px;background:linear-gradient(135deg,#0d1a3a,#160d2a)}
+.user-body{padding:0 14px 13px;display:flex;align-items:center;gap:11px}
+.user-avatar{width:46px;height:46px;border-radius:50%;border:3px solid var(--s);margin-top:-23px;background:var(--b2);flex-shrink:0}
+.user-name{font-weight:700;font-size:.88rem}
+.user-handle{font-size:.7rem;color:var(--m)}
+.user-id{font-size:.65rem;color:var(--d);font-family:monospace}
+.refresh{background:none;border:1px solid var(--b2);color:var(--m);padding:4px 10px;border-radius:5px;cursor:pointer;font-size:.72rem;font-family:inherit}
+.refresh:hover{color:var(--t)}
 </style>
 </head>
 <body>
 <header>
-  <div class="logo">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-    AutoBump
-  </div>
-  <div class="header-actions">
-    <span class="status-dot" id="sdot"></span>
-    <span id="slabel" style="font-size:.78rem;color:var(--muted)">connecting…</span>
-    <a class="btn" href="/admin">⚙ Admin</a>
-  </div>
+  <div class="logo"><div class="dot"></div>AutoBump</div>
+  <nav>
+    <a href="/" class="active">Dashboard</a>
+    <a href="/admin">Admin</a>
+  </nav>
 </header>
-
-<div class="container">
-  <div class="progress-wrap"><div class="progress-fill" id="pfill" style="width:100%"></div></div>
+<div class="wrap">
+  <div id="user"></div>
   <div class="stats" id="stats"></div>
-  <div class="quick-bar">
-    <span>Quick actions:</span>
-    <button class="qa-btn green" onclick="openAddBot()">➕ Add Bot</button>
-    <button class="qa-btn blue"  onclick="manualRefresh()">🔄 Refresh Now</button>
-    <button class="qa-btn red"   onclick="restartBot()">⚡ Restart Bot</button>
-    <button class="qa-btn"       onclick="window.location='/admin'">⚙ Settings</button>
-  </div>
-  <div class="grid" id="grid"></div>
-  <div class="footer" id="footer"></div>
-</div>
-
-<div class="modal-backdrop" id="addModal">
-  <div class="modal">
-    <h3>➕ Add Bump Bot</h3>
-    <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:5px">Bot ID (Discord snowflake)</label>
-    <input type="text" id="newBotId" placeholder="e.g. 302050872383242240" autocomplete="off">
-    <div id="addMsg" style="font-size:.78rem;min-height:18px;margin-bottom:8px;color:var(--red)"></div>
-    <div class="modal-actions">
-      <button class="confirm" onclick="submitAddBot()">Add Bot</button>
-      <button class="cancel"  onclick="closeAddBot()">Cancel</button>
+  <div class="section">
+    <div class="section-head">
+      <span>Bump Bots</span>
+      <button class="refresh" onclick="load()">Refresh</button>
     </div>
+    <div class="bot-grid" id="bots"><div style="color:var(--d);font-size:.8rem">Loading...</div></div>
   </div>
+  <div style="text-align:center;color:var(--d);font-size:.7rem;padding:8px">Auto-refreshes every 30s</div>
 </div>
-
-<div class="msg-toast" id="toast"></div>
-
 <script>
-const TICK=10000;let rem=TICK,iv,adminPass='';
-function startBar(){clearInterval(iv);rem=TICK;iv=setInterval(()=>{rem-=100;document.getElementById('pfill').style.width=Math.max(0,rem/TICK*100)+'%';if(rem<=0)clearInterval(iv)},100)}
-function toast(msg,ok){const t=document.getElementById('toast');t.textContent=msg;t.className='msg-toast show '+(ok?'ok':'err');setTimeout(()=>t.className='msg-toast',3000)}
-function fmtMs(ms){if(ms<=0)return'0s';const h=Math.floor(ms/3600000),m=Math.floor((ms%3600000)/60000),s=Math.floor((ms%60000)/1000),p=[];if(h)p.push(h+'h');if(m)p.push(m+'m');if(s||!p.length)p.push(s+'s');return p.join(' ')}
-function render(d){
-  const svcs=d.services,ready=svcs.filter(s=>s.ready).length,total=svcs.reduce((a,s)=>a+s.totalBumps,0);
-  const dot=document.getElementById('sdot'),lbl=document.getElementById('slabel');
-  dot.className=ready>0?'status-dot':'status-dot off';
-  lbl.textContent=ready+' ready, '+(svcs.length-ready)+' waiting';
-  document.getElementById('stats').innerHTML=stat(ready,'Ready','var(--green)')+stat(svcs.length-ready,'Waiting','var(--orange)')+stat(svcs.length,'Services','var(--blue)')+stat(total,'Total Bumps','var(--muted)');
-  document.getElementById('grid').innerHTML=svcs.map(s=>{
-    const cls=s.ready?'ready':'waiting',dot2=s.lastResult||'null';
-    const badge=s.ready?'<span class="badge ready">🟢 READY</span>':'<span class="badge waiting">⏳ WAITING</span>';
-    const timer=s.ready?'<div class="countdown ready-text">✅ Ready to bump</div>':'<div class="countdown">'+fmtMs(s.msRemaining)+'</div>';
-    const removeBtn=s.isExtra?'<button onclick="removeBot(\''+s.botId+'\')" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:.75rem;padding:0">✕ Remove</button>':'';
-    return'<div class="card '+cls+'"><div class="card-top"><div class="card-name">'+s.name+'<span class="card-id">'+s.botId+'</span></div>'+badge+'</div>'+timer+'<div class="card-foot"><span><span class="result-dot '+dot2+'"></span>'+(s.lastResult||'no data')+'</span><span>'+s.totalBumps+' bumps</span><span>'+s.lastAgo+'</span>'+removeBtn+'</div></div>'
-  }).join('');
-  document.getElementById('footer').textContent='Updated '+new Date(d.updatedAt).toLocaleTimeString();
+function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+async function load(){
+  const[st,auth]=await Promise.all([fetch('/api/status'),fetch('/auth/status')]);
+  const s=await st.json(); const a=await auth.json();
+
+  if(a.loggedIn){
+    try{
+      const me=await(await fetch('/auth/me')).json();
+      if(me.ok&&me.id){
+        const n=esc(me.global_name||me.username||'');
+        const b=me.banner_url?`background:url('${esc(me.banner_url)}') center/cover`:'';
+        document.getElementById('user').innerHTML=`
+          <div class="user-card">
+            <div class="user-banner" style="${b}"></div>
+            <div class="user-body">
+              <img class="user-avatar" src="${esc(me.avatar_url)}" onerror="this.style.display='none'">
+              <div>
+                <div class="user-name">${n}</div>
+                <div class="user-handle">${me.username?'@'+esc(me.username):''}</div>
+                <div class="user-id">ID: ${esc(me.id)}</div>
+              </div>
+              <div style="margin-left:auto;display:flex;gap:5px;flex-wrap:wrap">
+                <span class="badge bg">Active</span>
+                ${me.mfa_enabled?'<span class="badge by">2FA</span>':''}
+                ${['','Nitro Classic','Nitro','Nitro Basic'][me.premium_type]?`<span class="badge bb">${esc(['','Nitro Classic','Nitro','Nitro Basic'][me.premium_type])}</span>`:''}
+              </div>
+            </div>
+          </div>`;
+      }
+    }catch(_){}
+  }
+
+  const svcs=s.services||[];
+  const ready=svcs.filter(x=>x.ready).length;
+  const total=svcs.length;
+  const bumps=svcs.reduce((a,x)=>a+(x.totalBumps||0),0);
+  const next=svcs.filter(x=>!x.ready).sort((a,b)=>a.msRemaining-b.msRemaining)[0];
+
+  document.getElementById('stats').innerHTML=`
+    <div class="stat"><div class="stat-label">Ready</div><div class="stat-val" style="color:var(--green)">${ready}</div><div class="stat-sub">of ${total} bots</div></div>
+    <div class="stat"><div class="stat-label">Total Bumps</div><div class="stat-val">${bumps}</div><div class="stat-sub">this session</div></div>
+    <div class="stat"><div class="stat-label">Next Ready</div><div class="stat-val" style="font-size:1rem">${next?esc(next.timer):'—'}</div><div class="stat-sub">${next?esc(next.name):'all ready'}</div></div>
+    <div class="stat"><div class="stat-label">Status</div><div class="stat-val" style="font-size:.9rem;color:var(--green)">Online</div><div class="stat-sub">${a.tokenKind==='bearer'?'OAuth2':'token'}</div></div>`;
+
+  document.getElementById('bots').innerHTML=svcs.map(b=>`
+    <div class="bot-card ${b.ready?'ok':'cd'}">
+      <div class="bot-name">${esc(b.name)}</div>
+      <div class="bot-timer ${b.ready?'ok':'cd'}">${b.ready?'Ready':esc(b.timer)}</div>
+      <div class="bot-bumps">${b.totalBumps} bumps${b.lastAgo!=='never'?' · '+esc(b.lastAgo):''}</div>
+    </div>`).join('');
+
+  setTimeout(load,30000);
 }
-function stat(n,l,c){return'<div class="stat"><div class="n" style="color:'+c+'">'+n+'</div><div class="l">'+l+'</div></div>'}
-async function refresh(){startBar();try{const r=await fetch('/api/status');const d=await r.json();if(d.ok)render(d)}catch(e){console.warn('refresh failed',e.message)}}
-function manualRefresh(){rem=TICK;refresh()}
-function openAddBot(){if(!adminPass){adminPass=prompt('Enter admin password:')||'';if(!adminPass)return}document.getElementById('addModal').classList.add('open');document.getElementById('newBotId').focus()}
-function closeAddBot(){document.getElementById('addModal').classList.remove('open');document.getElementById('newBotId').value='';document.getElementById('addMsg').textContent=''}
-async function submitAddBot(){const id=document.getElementById('newBotId').value.trim(),msg=document.getElementById('addMsg');if(!id){msg.textContent='Enter a bot ID.';return}msg.textContent='Resolving…';try{const r=await fetch('/api/bots/add',{method:'POST',headers:{'Content-Type':'application/json','x-admin-password':adminPass},body:JSON.stringify({botId:id,password:adminPass})});const d=await r.json();if(d.ok){toast('✅ Added '+d.bot.name,true);closeAddBot();refresh()}else{msg.style.color='var(--red)';msg.textContent=d.error}}catch(e){msg.textContent=e.message}}
-async function removeBot(botId){if(!adminPass){adminPass=prompt('Enter admin password:')||'';if(!adminPass)return}if(!confirm('Remove bot '+botId+'?'))return;try{const r=await fetch('/api/bots/remove',{method:'POST',headers:{'Content-Type':'application/json','x-admin-password':adminPass},body:JSON.stringify({botId,password:adminPass})});const d=await r.json();if(d.ok){toast('Removed.',true);refresh()}else toast(d.error,false)}catch(e){toast(e.message,false)}}
-async function restartBot(){if(!adminPass){adminPass=prompt('Enter admin password:')||'';if(!adminPass)return}try{const r=await fetch('/api/restart',{method:'POST',headers:{'Content-Type':'application/json','x-admin-password':adminPass},body:JSON.stringify({password:adminPass})});const d=await r.json();if(d.ok)toast('Bot is restarting…',true);else toast(d.error,false)}catch(e){toast(e.message,false)}}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAddBot();if(e.key==='Enter'&&document.getElementById('addModal').classList.contains('open'))submitAddBot()});
-refresh();setInterval(refresh,TICK);
+load();
 </script>
 </body>
 </html>
