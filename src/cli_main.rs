@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
 use discord_autobump::bump_manager::BumpManager;
-use discord_autobump::commands::{self, BumpControl, CommandContext, OwnerList};
+use discord_autobump::commands::{self, BumpControl, CommandContext, OwnerList, SetupState};
 use discord_autobump::config;
 use discord_autobump::discord::DiscordClient;
 use discord_autobump::response_detector::{DetectionKind, detect};
@@ -853,13 +853,16 @@ async fn bump_loop_headless(profile: ServerProfile) {
     let (bump_ctrl_tx, mut bump_ctrl_rx) = tokio::sync::watch::channel(BumpControl::Start);
 
     // Command handler task
+    let setup_state: SetupState = Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new()));
     if !own_id.is_empty() {
-        let gw_cmd    = gw.clone();
-        let store_cmd = store.clone();
+        let gw_cmd     = gw.clone();
+        let store_cmd  = store.clone();
         let data_dir_c = data_dir.clone();
-        let ctrl_tx   = bump_ctrl_tx.clone();
+        let ctrl_tx    = bump_ctrl_tx.clone();
         let own        = own_id.clone();
+        let setup      = setup_state.clone();
         let mut cmd_rx = bcast_tx.subscribe();
+
         tokio::spawn(async move {
             loop {
                 let msg = match cmd_rx.recv().await {
@@ -868,20 +871,39 @@ async fn bump_loop_headless(profile: ServerProfile) {
                     Err(_) => break,
                 };
                 if msg.author_id == own { continue; }
-                let content = msg.raw.get("content").and_then(|v| v.as_str()).unwrap_or("");
-                let msg_id  = msg.raw.get("id").and_then(|v| v.as_str()).unwrap_or("");
+
+                let content  = msg.raw.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                let msg_id   = msg.raw.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                let guild_id = msg.raw.get("guild_id").and_then(|v| v.as_str()).unwrap_or("");
                 if content.is_empty() || msg_id.is_empty() { continue; }
-                let cmd = match commands::parse(content, &own) { Some(c) => c, None => continue };
-                let reply_ch = msg.channel_id.clone();
+
+                let reply_ch   = msg.channel_id.clone();
                 let is_running = *ctrl_tx.borrow() == BumpControl::Start;
                 let ctx = CommandContext {
                     data_dir: &data_dir_c, store: &store_cmd, client: &gw_cmd,
-                    channel_id: &reply_ch, msg_id, bump_ctrl: &ctrl_tx, is_running,
+                    channel_id: &reply_ch, msg_id, guild_id,
+                    bump_ctrl: &ctrl_tx, is_running, setup: setup.clone(),
                 };
-                println!("[cmd] from {}: {}", msg.author_id, content);
-                commands::execute(cmd, &msg.author_id, &ctx).await;
+
+                let is_mention = content.contains(&format!("<@{own}>"))
+                    || content.contains(&format!("<@!{own}>"));
+
+                if !is_mention {
+                    let owners = OwnerList::load(&data_dir_c);
+                    if owners.is_owner(&msg.author_id) {
+                        commands::handle_setup_reply(content, &msg.author_id, guild_id, &ctx).await;
+                    }
+                    continue;
+                }
+
+                if let Some(cmd) = commands::parse(content, &own) {
+                    println!("[cmd] from {}: {}", msg.author_id, content);
+                    commands::execute(cmd, &msg.author_id, &ctx).await;
+                }
             }
         });
+    } else {
+        println!("[autobump] warning: own_id unknown � command handler disabled");
     }
     // Load or scan discovered bots (once at startup, cached to disk)
     let mut discovered = match load_discovered(&data_dir) {

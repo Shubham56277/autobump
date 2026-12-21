@@ -27,6 +27,27 @@ use crate::discord::DiscordClient;
 use crate::settings::{SettingsPatch, SettingsStore};
 use crate::config::BumpService;
 
+// ── setup wizard state ─────────────────────────────────────────────────────────
+
+pub type SetupState = Arc<tokio::sync::RwLock<std::collections::HashMap<String, SetupPhase>>>;
+
+#[derive(Debug, Clone)]
+pub struct SetupPhase {
+    pub step: SetupStep,
+    pub started: std::time::Instant,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SetupStep {
+    WaitingChannelId,
+}
+
+impl SetupPhase {
+    pub fn is_expired(&self) -> bool {
+        self.started.elapsed().as_secs() > 120
+    }
+}
+
 // ── owner management ───────────────────────────────────────────────────────────
 
 /// The permanent hardcoded owner — always has permission regardless of DB.
@@ -81,13 +102,19 @@ pub enum BumpControl {
 pub enum Cmd {
     Hello,
     Help,
+    Ping,
+    Setup,
+    Info,
     Start,
     Stop,
     Status,
-    AddBot(String),    // bot_id extracted from mention or raw ID
+    AddBot(String),
     RemoveBot(String),
-    AddOwner(String),  // user_id
+    AddOwner(String),
     Scan,
+    SetChannel(String),
+    SetDelay(u64),
+    SetCooldown(u64),
     Unknown(String),
 }
 
@@ -114,19 +141,27 @@ fn match_cmd(rest: &str) -> Cmd {
 
     match lower {
         "" | "hello" | "hi" | "hey" => Cmd::Hello,
-        "help" => Cmd::Help,
-        "start" => Cmd::Start,
+        "help"   => Cmd::Help,
+        "ping"   => Cmd::Ping,
+        "setup"  => Cmd::Setup,
+        "info"   => Cmd::Info,
+        "start"  => Cmd::Start,
         "stop" | "pause" => Cmd::Stop,
         "status" => Cmd::Status,
-        "scan" => Cmd::Scan,
-        s if s.starts_with("add ") => {
-            Cmd::AddBot(extract_id(&rest[4..]))
+        "scan"   => Cmd::Scan,
+        s if s.starts_with("add ") => Cmd::AddBot(extract_id(&rest[4..])),
+        s if s.starts_with("remove ") => Cmd::RemoveBot(extract_id(&rest[7..])),
+        s if s.starts_with("owner ") => Cmd::AddOwner(extract_id(&rest[6..])),
+        s if s.starts_with("set channel ") => {
+            Cmd::SetChannel(extract_id(&rest["set channel ".len()..]))
         }
-        s if s.starts_with("remove ") => {
-            Cmd::RemoveBot(extract_id(&rest[7..]))
+        s if s.starts_with("set delay ") => {
+            let n = rest["set delay ".len()..].trim().parse().unwrap_or(60);
+            Cmd::SetDelay(n)
         }
-        s if s.starts_with("owner ") => {
-            Cmd::AddOwner(extract_id(&rest[6..]))
+        s if s.starts_with("set cooldown ") => {
+            let n = rest["set cooldown ".len()..].trim().parse().unwrap_or(120);
+            Cmd::SetCooldown(n)
         }
         _ => Cmd::Unknown(rest.to_string()),
     }
@@ -153,12 +188,13 @@ pub struct CommandContext<'a> {
     pub client:      &'a DiscordClient,
     pub channel_id:  &'a str,
     pub msg_id:      &'a str,
+    pub guild_id:    &'a str,   // guild where message was sent — no need to ask user
     pub bump_ctrl:   &'a tokio::sync::watch::Sender<BumpControl>,
     pub is_running:  bool,
+    pub setup:       SetupState,
 }
 
 pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
-    // Permission check
     let owners = OwnerList::load(ctx.data_dir);
     if !owners.is_owner(from_user) {
         reply(ctx, "-# no permission").await;
@@ -166,14 +202,36 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
     }
 
     match cmd {
-        Cmd::Hello => {
-            reply(ctx, "-# hey, what can i help you with").await;
+        Cmd::Hello => reply(ctx, "-# hey, what can i help you with").await,
+
+        Cmd::Ping => reply(ctx, "-# pong").await,
+
+        Cmd::Help => reply(ctx,
+            "-# setup | ping | info | start | stop | status | scan\
+             \n-# add @bot | remove @bot | owner @user\
+             \n-# set channel <id> | set delay <s> | set cooldown <min>"
+        ).await,
+
+        Cmd::Info => {
+            let cfg = ctx.store.load().await;
+            let status = if ctx.is_running { "running" } else { "stopped" };
+            let tokens = 1 + cfg.extra_tokens.len();
+            reply(ctx, &format!(
+                "-# status: {status}\n-# channel: {}\n-# delay: {}s + {}s jitter\n-# cooldown: {}min\n-# tokens: {tokens}",
+                cfg.bump_channel_id,
+                cfg.human_min_delay_s,
+                cfg.human_jitter_s,
+                cfg.round_cooldown_min,
+            )).await;
         }
 
-        Cmd::Help => {
-            reply(ctx,
-                "-# start | stop | status | scan | add @bot | remove @bot | owner @user"
-            ).await;
+        Cmd::Setup => {
+            // Start wizard — ask for channel ID
+            ctx.setup.write().await.insert(from_user.to_string(), SetupPhase {
+                step: SetupStep::WaitingChannelId,
+                started: std::time::Instant::now(),
+            });
+            reply(ctx, "-# send bump channel id").await;
         }
 
         Cmd::Start => {
@@ -193,6 +251,36 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
             reply(ctx, &format!("-# {status} | {tokens} token(s)")).await;
         }
 
+        Cmd::SetChannel(ch_id) => {
+            if ch_id.len() < 17 {
+                reply(ctx, "-# invalid channel id").await;
+                return;
+            }
+            // Auto-use guild from the message
+            ctx.store.save(SettingsPatch {
+                bump_channel_id: Some(ch_id.clone()),
+                guild_id: Some(ctx.guild_id.to_string()),
+                ..Default::default()
+            }).await;
+            reply(ctx, &format!("-# done. channel set to {ch_id}")).await;
+        }
+
+        Cmd::SetDelay(secs) => {
+            ctx.store.save(SettingsPatch {
+                human_min_delay_s: Some(secs.max(10)),
+                ..Default::default()
+            }).await;
+            reply(ctx, &format!("-# delay set to {secs}s")).await;
+        }
+
+        Cmd::SetCooldown(mins) => {
+            ctx.store.save(SettingsPatch {
+                round_cooldown_min: Some(mins.max(30)),
+                ..Default::default()
+            }).await;
+            reply(ctx, &format!("-# cooldown set to {mins}min")).await;
+        }
+
         Cmd::AddBot(bot_id) => {
             if bot_id.is_empty() || bot_id.len() < 17 {
                 reply(ctx, "-# invalid bot id").await;
@@ -204,7 +292,6 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
                 reply(ctx, "-# already in list").await;
                 return;
             }
-            // Try to resolve name via API
             let name = ctx.client.fetch_username(&bot_id).await
                 .unwrap_or_else(|_| format!("Bot {bot_id}"));
             let mut extras = cfg.extra_services.clone();
@@ -213,14 +300,8 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
                 name: name.clone(),
                 bot_id: bot_id.clone(),
                 command: "bump".into(),
-                success_patterns: vec![
-                    "bumped".into(), "successfully bumped".into(),
-                    "bump done".into(), "bump successful".into(),
-                ],
-                cooldown_patterns: vec![
-                    "please wait".into(), "try again in".into(),
-                    "cooldown".into(), "you need to wait".into(),
-                ],
+                success_patterns: vec!["bumped".into(), "successfully bumped".into()],
+                cooldown_patterns: vec!["please wait".into(), "cooldown".into(), "try again".into()],
                 is_extra: true,
             });
             ctx.store.save(SettingsPatch { extra_services: Some(extras), ..Default::default() }).await;
@@ -229,13 +310,13 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
 
         Cmd::RemoveBot(bot_id) => {
             if bot_id.is_empty() { reply(ctx, "-# invalid bot id").await; return; }
-            let cfg = ctx.store.load().await;
             let static_ids: std::collections::HashSet<String> =
                 crate::config::static_services().iter().map(|s| s.bot_id.clone()).collect();
             if static_ids.contains(&bot_id) {
                 reply(ctx, "-# cant remove built-in bot").await;
                 return;
             }
+            let cfg = ctx.store.load().await;
             let extras: Vec<_> = cfg.extra_services.into_iter()
                 .filter(|s| s.bot_id != bot_id).collect();
             ctx.store.save(SettingsPatch { extra_services: Some(extras), ..Default::default() }).await;
@@ -251,16 +332,62 @@ pub async fn execute(cmd: Cmd, from_user: &str, ctx: &CommandContext<'_>) {
         }
 
         Cmd::Scan => {
-            // Clear bot cache so next round triggers a fresh scan
-            let cache = ctx.data_dir.join("discovered_bots.json");
-            std::fs::remove_file(&cache).ok();
-            reply(ctx, "-# scanning on next round").await;
+            std::fs::remove_file(ctx.data_dir.join("discovered_bots.json")).ok();
+            reply(ctx, "-# cache cleared, rescanning on next round").await;
         }
 
         Cmd::Unknown(s) => {
             if !s.is_empty() {
                 reply(ctx, "-# unknown command. try help").await;
             }
+        }
+    }
+}
+
+/// Handle a non-mention message — check if user is in a setup wizard step.
+pub async fn handle_setup_reply(
+    content: &str,
+    from_user: &str,
+    guild_id: &str,
+    ctx: &CommandContext<'_>,
+) -> bool {
+    let phase = {
+        let map = ctx.setup.read().await;
+        map.get(from_user).cloned()
+    };
+
+    let Some(phase) = phase else { return false; };
+    if phase.is_expired() {
+        ctx.setup.write().await.remove(from_user);
+        reply(ctx, "-# setup timed out. say setup to start again").await;
+        return true;
+    }
+
+    match phase.step {
+        SetupStep::WaitingChannelId => {
+            // Extract first token — could be a plain ID or a channel mention <#ID>
+            let raw = content.trim();
+            let ch_id = if raw.starts_with("<#") && raw.ends_with('>') {
+                raw[2..raw.len()-1].to_string()
+            } else {
+                raw.split_whitespace().next().unwrap_or("").to_string()
+            };
+
+            if ch_id.len() < 17 || !ch_id.chars().all(|c| c.is_ascii_digit()) {
+                reply(ctx, "-# that doesnt look like a channel id. try again or mention #channel").await;
+                return true;
+            }
+
+            // Save channel + auto-detect guild from message
+            ctx.store.save(SettingsPatch {
+                bump_channel_id: Some(ch_id.clone()),
+                guild_id: Some(guild_id.to_string()),
+                ..Default::default()
+            }).await;
+
+            ctx.setup.write().await.remove(from_user);
+            reply(ctx, &format!("-# done. bump channel set to {ch_id}")).await;
+            true
         }
     }
 }
