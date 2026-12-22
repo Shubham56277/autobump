@@ -204,6 +204,7 @@ impl DiscordClient {
             channel_id: channel_id.to_string(),
             http,
             command_cache: Arc::new(RwLock::new(HashMap::new())),
+            gw_write_tx: Arc::new(tokio::sync::Mutex::new(None)),
             gateway_state: Arc::new(RwLock::new(GatewayState {
                 session_id: Some(session_id.to_string()),
                 sequence: None,
