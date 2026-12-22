@@ -959,6 +959,7 @@ async fn bump_loop_headless(profile: ServerProfile) {
     }).collect();
 
     let mut bump_counter: usize = 0;
+    let mut round_counter: usize = 0; // per-ROUND token rotation
     let mut consecutive_fails: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
 
     'outer: loop {
@@ -1015,21 +1016,31 @@ async fn bump_loop_headless(profile: ServerProfile) {
             continue;
         }
 
-        println!("[autobump] {} round — {} due | {} tokens",
-            chrono::Local::now().format("%H:%M:%S"), due.len(), token_pool.len());
+        println!("[autobump] {} round — {} due | {} tokens (using slot {})",
+            chrono::Local::now().format("%H:%M:%S"), due.len(), token_pool.len(),
+            round_counter % token_pool.len());
+
+        // Per-round token: entire round uses ONE token, next round rotates
+        let round_token = token_pool[round_counter % token_pool.len()].clone();
+        // Share session_id from main gateway so interactions are accepted
+        let session_id = gw.get_session_id().await.unwrap_or_else(|| "".to_string());
+        round_counter += 1;
+
+        let total = due.len();
 
         let total = due.len();
         for (i, svc) in due.iter().enumerate() {
-            let token = &token_pool[bump_counter % token_pool.len()];
-            bump_counter += 1;
-
-            // Create client and pre-seed its command cache from our discovered data
-            let client = DiscordClient::new(token, "raw", &cfg.bump_channel_id, &cfg.guild_id);
+            // All bots this round use the SAME token (round_token), rotated next round
+            // Use main gateway's session_id so Discord accepts the interaction
+            let client = DiscordClient::new_for_interaction(
+                &round_token, &cfg.bump_channel_id, &cfg.guild_id, &session_id,
+            );
+            // Pre-seed command cache from discovered data (avoids API call per bump)
             if let Some(d) = discovered.iter().find(|d| d.bot_id == svc.bot_id) {
                 client.seed_cache(&d.bot_id, "bump", &d.cmd_id, &d.cmd_version).await;
             }
-
-            println!("[autobump] {:>2}/{} {} — bumping...", i+1, total, svc.name);
+            let token_slot = (round_counter - 1) % token_pool.len();
+            println!("[autobump] {:>2}/{} {} — bumping (token[{}])...", i+1, total, svc.name, token_slot);
 
             match client.send_slash(&svc.bot_id, &svc.command).await {
                 Err(e) => {
@@ -1116,7 +1127,8 @@ async fn bump_loop_headless(profile: ServerProfile) {
             use rand::Rng;
             if rand::thread_rng().gen_bool(0.3) {
                 let msg = random_vent();
-                let c = DiscordClient::new(&profile.token, "raw", &cfg.bump_channel_id, &cfg.guild_id);
+                // Send vent with round_token (active token for this round)
+                let c = DiscordClient::new_for_interaction(&round_token, &cfg.bump_channel_id, &cfg.guild_id, &session_id);
                 if c.send_message(&cfg.bump_channel_id, msg).await.is_ok() {
                     println!("[autobump] vent: {msg}");
                 }

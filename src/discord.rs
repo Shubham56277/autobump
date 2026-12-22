@@ -191,7 +191,32 @@ impl DiscordClient {
         }
     }
 
-    /// Returns the Authorization header value for this token kind.
+    /// Create a lightweight client for sending interactions only (no gateway).
+    /// Uses a pre-provided session_id from an active gateway session.
+    pub fn new_for_interaction(token: &str, channel_id: &str, guild_id: &str, session_id: &str) -> Self {
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .build()
+            .expect("http client");
+        Self {
+            token: token.to_string(),
+            token_kind: "raw".to_string(),
+            channel_id: channel_id.to_string(),
+            http,
+            command_cache: Arc::new(RwLock::new(HashMap::new())),
+            gateway_state: Arc::new(RwLock::new(GatewayState {
+                session_id: Some(session_id.to_string()),
+                sequence: None,
+                guild_id: if guild_id.is_empty() { None } else { Some(guild_id.to_string()) },
+                own_id: None,
+            })),
+        }
+    }
+
+    /// Get the current gateway session_id (after READY).
+    pub async fn get_session_id(&self) -> Option<String> {
+        self.gateway_state.read().await.session_id.clone()
+    }
     fn auth_value(&self) -> String {
         if self.token_kind == "bearer" {
             format!("Bearer {}", self.token)
