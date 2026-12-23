@@ -448,7 +448,19 @@ async function initAll(){
         const hasIssue=!d.ok||d.services?.length===0;
 
         const av=$id('sidebarAv');
-        if(av){av.style.backgroundImage=`url(${me.avatar_url})`;av.style.backgroundSize='cover'}
+        if(av){
+          if(me.avatar_url){
+            // Try to load avatar, fall back to initials on error
+            const img=new Image();
+            img.onload=()=>{av.style.backgroundImage=`url(${me.avatar_url})`;av.style.backgroundSize='cover';av.textContent='';};
+            img.onerror=()=>{av.textContent=(me.global_name||me.username||'?')[0].toUpperCase();av.style.background='linear-gradient(135deg,#1a73e8,#a142f4)';av.style.display='flex';av.style.alignItems='center';av.style.justifyContent='center';av.style.fontWeight='700';av.style.fontSize='.8rem';av.style.color='#fff';};
+            img.src=me.avatar_url;
+          } else {
+            av.textContent=(me.global_name||me.username||'?')[0].toUpperCase();
+            av.style.background='linear-gradient(135deg,#1a73e8,#a142f4)';
+            av.style.display='flex';av.style.alignItems='center';av.style.justifyContent='center';av.style.fontWeight='700';av.style.fontSize='.8rem';av.style.color='#fff';
+          }
+        }
         if($id('sidebarName'))$id('sidebarName').textContent=me.global_name||me.username||'';
 
         // Bot status badge
@@ -463,15 +475,23 @@ async function initAll(){
           $id('tokenWarning').innerHTML='';
         }
 
-        // Profile card for overview
+        // Profile card for overview — real avatar/banner or defaults
         if($id('profileCard')){
-          const b=me.banner_url?`background:url('${esc(me.banner_url)}') center/cover no-repeat`:'background:linear-gradient(135deg,#0d2040,#1a0d35)';
+          const banner=me.banner_url
+            ? `background:url('${esc(me.banner_url)}') center/cover no-repeat`
+            : me.accent_color
+            ? `background:#${Number(me.accent_color).toString(16).padStart(6,'0')}`
+            : 'background:linear-gradient(135deg,#0d2040 0%,#1a0d35 100%)';
+          const avatarHtml=me.avatar_url
+            ? `<img class="pav" src="${esc(me.avatar_url)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" alt="">`+
+              `<div class="pav" style="display:none;align-items:center;justify-content:center;background:linear-gradient(135deg,#1a73e8,#a142f4);font-weight:700;font-size:1rem;color:#fff">${esc((me.global_name||me.username||'?')[0].toUpperCase())}</div>`
+            : `<div class="pav" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1a73e8,#a142f4);font-weight:700;font-size:1rem;color:#fff">${esc((me.global_name||me.username||'?')[0].toUpperCase())}</div>`;
           const nitro=['','Nitro Classic','Nitro','Nitro Basic'][me.premium_type]||'';
           $id('profileCard').innerHTML=`
             <div class="pcard">
-              <div class="pbanner" style="${b}"></div>
+              <div class="pbanner" style="${banner}"></div>
               <div class="pbody">
-                <img class="pav" src="${esc(me.avatar_url)}" onerror="this.style.display='none'">
+                ${avatarHtml}
                 <div style="flex:1">
                   <div style="font-weight:700;font-size:.88rem">${esc(me.global_name||me.username||'')}</div>
                   <div style="font-size:.7rem;color:var(--m)">${me.username?'@'+esc(me.username):''}</div>
@@ -487,11 +507,17 @@ async function initAll(){
         }
         // Account page profile
         if($id('accountProfile')){
+          const b2=me.banner_url?`background:url('${esc(me.banner_url)}') center/cover no-repeat`
+            : me.accent_color?`background:#${Number(me.accent_color).toString(16).padStart(6,'0')}`
+            : 'background:linear-gradient(135deg,#0d2040,#1a0d35)';
+          const avHtml2=me.avatar_url
+            ? `<img class="pav" src="${esc(me.avatar_url)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" alt=""><div class="pav" style="display:none;align-items:center;justify-content:center;background:linear-gradient(135deg,#1a73e8,#a142f4);font-weight:700;color:#fff">${esc((me.global_name||me.username||'?')[0].toUpperCase())}</div>`
+            : `<div class="pav" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1a73e8,#a142f4);font-weight:700;color:#fff">${esc((me.global_name||me.username||'?')[0].toUpperCase())}</div>`;
           $id('accountProfile').innerHTML=`
             <div class="pcard">
-              <div class="pbanner" style="${me.banner_url?'background:url('+esc(me.banner_url)+') center/cover':''}"></div>
+              <div class="pbanner" style="${b2}"></div>
               <div class="pbody">
-                <img class="pav" src="${esc(me.avatar_url)}" onerror="this.style.display='none'">
+                ${avHtml2}
                 <div style="flex:1"><div style="font-weight:700">${esc(me.global_name||me.username||'')}</div><div style="font-size:.7rem;color:var(--m)">${me.username?'@'+esc(me.username):''} · ID: ${esc(me.id)}</div></div>
                 <div style="display:flex;gap:4px"><span class="badge bdg">Active</span>${me.mfa_enabled?'<span class="badge bdy">2FA</span>':''}</div>
               </div>
