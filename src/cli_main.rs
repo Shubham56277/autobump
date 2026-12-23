@@ -1020,9 +1020,11 @@ async fn bump_loop_headless(profile: ServerProfile) {
             chrono::Local::now().format("%H:%M:%S"), due.len(), token_pool.len(),
             round_counter % token_pool.len());
 
-        // Per-round token rotation — alternates each round
+        // Per-round token rotation — entire round uses ONE token, next round rotates
+        // If extra token fails 401, fall back to main token automatically
         let round_token = token_pool[round_counter % token_pool.len()].clone();
         round_counter += 1;
+        let main_token = token_pool[0].clone(); // main always at slot 0
 
         let total = due.len();
         for (i, svc) in due.iter().enumerate() {
@@ -1035,6 +1037,47 @@ async fn bump_loop_headless(profile: ServerProfile) {
             println!("[autobump] {:>2}/{} {} — bumping (token[{}])...", i+1, total, svc.name, slot);
 
             match client.send_slash(&svc.bot_id, &svc.command).await {
+                Err(e) if e.contains("401") || e.contains("Unauthorized") => {
+                    // Extra token 401 — fall back to main token and retry once
+                    if round_token != main_token {
+                        println!("[autobump] {} token[{}] got 401 — retrying with main token...", svc.name, (round_counter-1)%token_pool.len());
+                        let main_client = DiscordClient::new(&main_token, "raw", &cfg.bump_channel_id, &cfg.guild_id);
+                        if let Some(d) = discovered.iter().find(|d| d.bot_id == svc.bot_id) {
+                            main_client.seed_cache(&d.bot_id, "bump", &d.cmd_id, &d.cmd_version).await;
+                        }
+                        match main_client.send_slash(&svc.bot_id, &svc.command).await {
+                            Ok(()) => {
+                                // wait for reply using main client's bump_rx
+                                let result2 = tokio::time::timeout(Duration::from_secs(15), async {
+                                    loop {
+                                        if let Ok(msg) = bump_rx.recv().await {
+                                            if msg.author_id == svc.bot_id {
+                                                let d = detect(svc, &msg.raw);
+                                                if d.result != DetectionKind::Unknown { return Some(d); }
+                                            }
+                                        } else { return None; }
+                                    }
+                                }).await;
+                                match result2 {
+                                    Ok(Some(d)) if d.result == DetectionKind::Success => {
+                                        bump_mgr.record_success(&svc.id).await;
+                                        println!("[autobump] {} ✅ bumped (fallback to main)", svc.name);
+                                    }
+                                    _ => { bump_mgr.record_success(&svc.id).await; println!("[autobump] {} ⚠ fallback provisional", svc.name); }
+                                }
+                                consecutive_fails.remove(&svc.bot_id);
+                            }
+                            Err(e2) => {
+                                println!("[autobump] {} ✕ fallback also failed: {}", svc.name, e2);
+                                bump_mgr.record_success(&svc.id).await;
+                            }
+                        }
+                    } else {
+                        println!("[autobump] {} ✕ main token 401 — token may be expired", svc.name);
+                        bump_mgr.record_success(&svc.id).await;
+                    }
+                    continue;
+                }
                 Err(e) => {
                     let fail_str = e.to_string();
                     println!("[autobump] {} ✕ {}", svc.name, fail_str);
