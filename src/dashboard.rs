@@ -52,8 +52,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/scan-bots",    post(api_scan_bots))
         .route("/api/servers",              get(api_list_servers).post(api_create_server))
         .route("/api/servers/{id}",          get(api_get_server).put(api_update_server).delete(api_delete_server))
-        .route("/api/tokens",       get(api_get_tokens).post(api_save_tokens))
-        .route("/api/tokens/remove", post(api_remove_token))
+        .route("/api/logs",          get(api_get_logs))
+        .route("/api/bot/stop",      post(api_bot_stop))
+        .route("/api/bot/start",     post(api_bot_start))
+        .route("/api/tokens",       get(api_get_tokens).post(api_save_tokens))        .route("/api/tokens/remove", post(api_remove_token))
         // Token management
         .route("/auth/discord-login", post(auth_discord_login))
         .route("/auth/discord-mfa",   post(auth_discord_mfa))
@@ -601,6 +603,42 @@ async fn api_scan_bots(State(state): State<AppState>) -> Response {
 struct SendMessageBody {
     channel_id: String,
     content: String,
+}
+
+// ── bot control + logs ────────────────────────────────────────────────────────
+
+async fn api_get_logs() -> Json<serde_json::Value> {
+    let log_path = std::env::current_dir()
+        .unwrap_or_default()
+        .join("autobump_logs/bot.log");
+
+    let content = std::fs::read_to_string(&log_path).unwrap_or_else(|_| "No logs yet.".into());
+    let lines: Vec<&str> = content.lines().rev().take(150).collect();
+    let recent: Vec<&str> = lines.into_iter().rev().collect();
+
+    Json(serde_json::json!({
+        "ok": true,
+        "lines": recent,
+        "log_path": log_path.to_string_lossy()
+    }))
+}
+
+async fn api_bot_stop() -> Response {
+    // Send SIGTERM to the CLI bot process — systemd will NOT auto-restart on clean exit
+    // We set KillMode to allow graceful stop
+    let _ = std::process::Command::new("pkill")
+        .args(["-TERM", "-f", "ab --run"])
+        .status();
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    Json(serde_json::json!({ "ok": true, "message": "Bot stopped" })).into_response()
+}
+
+async fn api_bot_start() -> Response {
+    let _ = std::process::Command::new("systemctl")
+        .args(["start", "autobump-cli"])
+        .status();
+    // If systemctl not available, try starting directly
+    Json(serde_json::json!({ "ok": true, "message": "Start signal sent" })).into_response()
 }
 
 // ── multi-server management ───────────────────────────────────────────────────

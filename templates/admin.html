@@ -2,84 +2,78 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AutoBump — Server Dashboard</title>
+<title>AutoBump Dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#212121;--s:#171717;--c:#2f2f2f;--c2:#383838;--b:rgba(255,255,255,.08);--b2:rgba(255,255,255,.12);--t:#ececec;--t2:#d1d5db;--m:#8e8ea0;--d:#4b4b63;--accent:#10a37f;--blue:#3b82f6;--red:#ef4444;--y:#f59e0b;--pu:#8b5cf6;--r:12px;--rs:8px}
+:root{--bg:#1a1a1a;--s:#202020;--c:#2a2a2a;--c2:#333;--b:rgba(255,255,255,.07);--b2:rgba(255,255,255,.12);--t:#e8eaed;--t2:#bdc1c6;--m:#9aa0a6;--d:#3c4043;--accent:#1a73e8;--green:#34a853;--red:#ea4335;--y:#fbbc04;--pu:#a142f4;--r:10px;--rs:7px}
 html,body{background:var(--bg);color:var(--t);font-family:'Inter',system-ui,sans-serif;min-height:100vh;font-size:14px}
-::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:4px}
-/* Sidebar */
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:4px}
+/* Layout */
 .shell{display:flex;min-height:100vh}
 aside{width:240px;background:var(--s);border-right:1px solid var(--b);position:fixed;top:0;left:0;bottom:0;display:flex;flex-direction:column;z-index:20}
-.brand{padding:18px 16px;border-bottom:1px solid var(--b);display:flex;align-items:center;gap:9px}
-.brand-icon{width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--blue));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.75rem;flex-shrink:0}
-.brand-name{font-weight:700;font-size:.85rem}
-.brand-server{font-size:.68rem;color:var(--m);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-nav{flex:1;padding:10px 8px}
-.ns{font-size:.62rem;color:var(--d);font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:9px 8px 4px}
-a.ni{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:var(--rs);color:var(--m);font-size:.8rem;font-weight:500;cursor:pointer;transition:.12s;margin-bottom:1px;text-decoration:none;border:none;background:none;width:100%;text-align:left;position:relative}
-a.ni:hover{color:var(--t);background:rgba(255,255,255,.06)}
-a.ni.active{color:var(--t);background:rgba(255,255,255,.08)}
-a.ni.active::before{content:'';position:absolute;left:0;top:20%;bottom:20%;width:3px;background:var(--accent);border-radius:0 3px 3px 0}
-.ni svg{width:15px;height:15px;flex-shrink:0;opacity:.7}
+.brand{padding:16px;border-bottom:1px solid var(--b);display:flex;align-items:center;gap:9px}
+.bi{width:32px;height:32px;border-radius:8px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.8rem;flex-shrink:0}
+.bn{font-weight:700;font-size:.88rem}
+.bs{font-size:.66rem;color:var(--m);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav{flex:1;padding:8px;overflow-y:auto}
+.ns{font-size:.62rem;color:var(--d);font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:8px 8px 4px}
+a.ni{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:var(--rs);color:var(--m);font-size:.8rem;font-weight:500;cursor:pointer;transition:.12s;margin-bottom:1px;text-decoration:none;border:none;background:none;width:100%;text-align:left}
+a.ni:hover{color:var(--t);background:rgba(255,255,255,.07)}
+a.ni.active{color:var(--t);background:rgba(26,115,232,.18);color:#8ab4f8}
+a.ni svg{width:14px;height:14px;flex-shrink:0;opacity:.7}
 a.ni.active svg,a.ni:hover svg{opacity:1}
-.sidebar-foot{padding:12px 14px;border-top:1px solid var(--b)}
-.user-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--rs);background:rgba(255,255,255,.04)}
-.user-av{width:26px;height:26px;border-radius:50%;background:var(--c2);flex-shrink:0;background-size:cover;background-position:center}
-.user-name{font-size:.77rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.live{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);flex-shrink:0;animation:blink 2.5s infinite}
+.sf{padding:10px 12px;border-top:1px solid var(--b)}
+.up{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:var(--rs);background:rgba(255,255,255,.04)}
+.ua{width:26px;height:26px;border-radius:50%;background:var(--c2);flex-shrink:0;background-size:cover}
+.un{font-size:.76rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);flex-shrink:0;animation:blink 2.5s infinite;margin-left:auto}
+.dead{width:7px;height:7px;border-radius:50%;background:var(--red);flex-shrink:0;margin-left:auto}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 /* Main */
 .main{margin-left:240px;flex:1}
-.topbar{background:rgba(23,23,23,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--b);height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;position:sticky;top:0;z-index:10}
-.page-ttl{font-size:.85rem;font-weight:600;letter-spacing:-.01em}
-.topbar-right{display:flex;gap:7px;align-items:center}
-.content{padding:22px}
-/* Components */
+.topbar{background:rgba(32,32,32,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--b);height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;position:sticky;top:0;z-index:10}
+.pt{font-size:.85rem;font-weight:600}
+.tr{display:flex;gap:7px;align-items:center}
+.content{padding:20px}
+/* Cards */
 .card{background:var(--s);border:1px solid var(--b);border-radius:var(--r);overflow:hidden;margin-bottom:14px}
-.ch{padding:14px 18px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ch{padding:13px 16px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between}
 .ct{font-size:.8rem;font-weight:600;display:flex;align-items:center;gap:7px}
-.cb{padding:18px}
-.cf{padding:12px 18px;border-top:1px solid var(--b);display:flex;gap:7px;flex-wrap:wrap}
+.cb{padding:16px}
+.cf{padding:11px 16px;border-top:1px solid var(--b);display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 /* Stats */
-.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px}
-.stat{background:var(--s);border:1px solid var(--b);border-radius:var(--r);padding:16px;position:relative;overflow:hidden;transition:.2s}
-.stat:hover{border-color:var(--b2);transform:translateY(-2px)}
-.stat::before{content:'';position:absolute;top:-10px;right:-10px;width:50px;height:50px;border-radius:50%;filter:blur(16px);opacity:.18}
-.stat.g::before{background:var(--accent)}.stat.b::before{background:var(--blue)}.stat.y::before{background:var(--y)}.stat.p::before{background:var(--pu)}
-.sl{font-size:.67rem;color:var(--m);font-weight:500;letter-spacing:.03em;text-transform:uppercase;margin-bottom:7px}
-.sv{font-size:1.7rem;font-weight:700;line-height:1;letter-spacing:-.02em}
-.sv.g{color:var(--accent)}.sv.b{color:var(--blue)}.sv.y{color:var(--y)}.sv.p{color:var(--pu)}
-.ss{font-size:.7rem;color:var(--m);margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--s);border:1px solid var(--b);border-radius:var(--r);padding:14px 16px}
+.sl{font-size:.66rem;color:var(--m);font-weight:500;letter-spacing:.03em;text-transform:uppercase;margin-bottom:6px}
+.sv{font-size:1.6rem;font-weight:700;line-height:1}
+.ss{font-size:.7rem;color:var(--m);margin-top:3px}
 /* Bot grid */
-.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
-.bc{background:var(--c);border:1px solid var(--b2);border-radius:var(--rs);padding:12px 14px;transition:.2s}
-.bc:hover{border-color:rgba(255,255,255,.18);transform:translateY(-2px)}
-.bc.ready{border-color:rgba(16,163,127,.3)}
-.bc.ready::before{content:'';display:block;width:100%;height:2px;background:linear-gradient(90deg,var(--accent),transparent);margin:-12px -14px 10px;width:calc(100% + 28px)}
-.bc.disabled{opacity:.4}
-.bn{font-weight:600;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bt{font-size:.73rem;font-weight:500;margin-top:3px}
-.bt.r{color:var(--accent)}.bt.w{color:var(--m)}
-.bm{font-size:.67rem;color:var(--d);margin-top:2px}
-.bf{display:flex;align-items:center;justify-content:space-between;margin-top:9px;padding-top:9px;border-top:1px solid var(--b)}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:8px}
+.bc{background:var(--c);border:1px solid var(--b2);border-radius:var(--rs);padding:11px 13px}
+.bc.r{border-color:rgba(52,168,83,.3)}
+.bc.r::before{content:'';display:block;width:calc(100% + 26px);height:2px;background:linear-gradient(90deg,var(--green),transparent);margin:-11px -13px 9px}
+.bc.dis{opacity:.4}
+.bname{font-weight:600;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btimer{font-size:.73rem;font-weight:500;margin-top:3px}
+.btimer.r{color:var(--green)}.btimer.w{color:var(--m)}
+.bmeta{font-size:.67rem;color:var(--d);margin-top:2px}
 /* Bot manage */
-.bot-row{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--b)}
+.bot-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--b)}
 .bot-row:last-child{border:none}
 .bri{flex:1;min-width:0}
-.brn{font-weight:500;font-size:.82rem}
-.brid{font-size:.66rem;color:var(--d);font-family:monospace;margin-top:2px}
-.brs{font-size:.7rem;margin-top:3px}
+.brn{font-weight:500;font-size:.8rem}
+.brid{font-size:.66rem;color:var(--d);font-family:monospace;margin-top:1px}
+.brs{font-size:.7rem;margin-top:2px}
 .bra{display:flex;align-items:center;gap:7px;flex-shrink:0}
 /* Forms */
 .field{margin-bottom:12px}
 .field label{display:block;font-size:.7rem;color:var(--m);font-weight:500;margin-bottom:5px}
 .field .hint{font-size:.67rem;color:var(--d);margin-top:4px}
-input[type=text],input[type=password],input[type=number],input[type=email]{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--b);color:var(--t);padding:9px 12px;border-radius:var(--rs);font-size:.82rem;font-family:'Inter',system-ui,sans-serif;outline:none;transition:.15s}
-input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);box-shadow:0 0 0 3px rgba(16,163,127,.08)}
+input[type=text],input[type=password],input[type=number],input[type=email]{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--b);color:var(--t);padding:8px 11px;border-radius:var(--rs);font-size:.82rem;font-family:'Inter',system-ui,sans-serif;outline:none;transition:.15s}
+input:focus{border-color:rgba(26,115,232,.6);background:rgba(255,255,255,.06);box-shadow:0 0 0 3px rgba(26,115,232,.1)}
 .pw-wrap{position:relative}
-.pw-wrap input{padding-right:60px}
+.pw-wrap input{padding-right:58px}
 .pw-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.08);border:none;color:var(--m);padding:3px 8px;border-radius:5px;cursor:pointer;font-size:.67rem;font-family:'Inter',sans-serif;transition:.12s}
 .pw-eye:hover{color:var(--t)}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:11px}
@@ -94,46 +88,52 @@ input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);bo
 .tog input{opacity:0;width:0;height:0;position:absolute}
 .ts{position:absolute;inset:0;background:rgba(255,255,255,.1);border-radius:11px;cursor:pointer;transition:.18s;border:1px solid var(--b)}
 .tog input:checked+.ts{background:var(--accent);border-color:var(--accent)}
-.ts::before{content:'';position:absolute;width:15px;height:15px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.18s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.ts::before{content:'';position:absolute;width:15px;height:15px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.18s}
 .tog input:checked+.ts::before{transform:translateX(17px)}
 /* Buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:8px 15px;border-radius:var(--rs);font-size:.79rem;font-weight:600;cursor:pointer;border:none;font-family:'Inter',system-ui,sans-serif;transition:.15s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px 14px;border-radius:var(--rs);font-size:.79rem;font-weight:600;cursor:pointer;border:none;font-family:'Inter',system-ui,sans-serif;transition:.15s}
 .btn:disabled{opacity:.4;cursor:not-allowed}
-.ba{background:var(--accent);color:#fff}.ba:hover:not(:disabled){filter:brightness(1.1)}
-.bb{background:var(--blue);color:#fff}.bb:hover:not(:disabled){filter:brightness(1.1)}
-.bg{background:rgba(255,255,255,.06);color:var(--t2);border:1px solid var(--b)}.bg:hover:not(:disabled){background:rgba(255,255,255,.1)}
-.bd{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2)}.bd:hover:not(:disabled){background:rgba(239,68,68,.18)}
+.ba{background:var(--accent);color:#fff}.ba:hover:not(:disabled){background:#1557b0}
+.bg{background:rgba(255,255,255,.07);color:var(--t2);border:1px solid var(--b)}.bg:hover:not(:disabled){background:rgba(255,255,255,.12)}
+.bgr{background:rgba(234,67,53,.12);color:var(--red);border:1px solid rgba(234,67,53,.2)}.bgr:hover:not(:disabled){background:rgba(234,67,53,.2)}
+.bgn{background:rgba(52,168,83,.12);color:var(--green);border:1px solid rgba(52,168,83,.2)}.bgn:hover:not(:disabled){background:rgba(52,168,83,.2)}
+.bgy{background:rgba(251,188,4,.12);color:var(--y);border:1px solid rgba(251,188,4,.2)}.bgy:hover:not(:disabled){background:rgba(251,188,4,.2)}
 .btn-sm{padding:5px 11px;font-size:.74rem}
-.dis-btn{width:100%;background:#5765f2;color:#fff;padding:11px;font-size:.84rem;font-weight:600;border-radius:var(--rs)}.dis-btn:hover{background:#4552d2}
-/* Alerts */
-.alert{padding:10px 13px;border-radius:var(--rs);font-size:.79rem;margin-bottom:11px;animation:ai .15s ease}
-@keyframes ai{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
-.a-ok{background:rgba(16,163,127,.1);color:var(--accent);border:1px solid rgba(16,163,127,.2)}
-.a-err{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2)}
-.a-info{background:rgba(59,130,246,.1);color:var(--blue);border:1px solid rgba(59,130,246,.2)}
+.dis-btn{width:100%;background:#5765f2;color:#fff;padding:11px;font-size:.84rem;font-weight:600;border-radius:var(--rs)}.dis-btn:hover{background:#4752c4}
 /* Badges */
 .badge{display:inline-flex;padding:2px 7px;border-radius:20px;font-size:.66rem;font-weight:600}
-.badge-g{background:rgba(16,163,127,.1);color:var(--accent)}
-.badge-b{background:rgba(59,130,246,.1);color:var(--blue)}
-.badge-y{background:rgba(245,158,11,.1);color:var(--y)}
-.badge-r{background:rgba(239,68,68,.1);color:var(--red)}
-.badge-d{background:rgba(255,255,255,.08);color:var(--m)}
+.bdg{background:rgba(52,168,83,.12);color:var(--green)}
+.bdb{background:rgba(26,115,232,.12);color:#8ab4f8}
+.bdr{background:rgba(234,67,53,.12);color:var(--red)}
+.bdy{background:rgba(251,188,4,.12);color:var(--y)}
+.bdm{background:rgba(255,255,255,.08);color:var(--m)}
+/* Alert */
+.alert{padding:9px 13px;border-radius:var(--rs);font-size:.79rem;margin-bottom:11px;animation:ai .15s ease}
+@keyframes ai{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.a-ok{background:rgba(52,168,83,.12);color:var(--green);border:1px solid rgba(52,168,83,.2)}
+.a-err{background:rgba(234,67,53,.12);color:var(--red);border:1px solid rgba(234,67,53,.2)}
+.a-info{background:rgba(26,115,232,.12);color:#8ab4f8;border:1px solid rgba(26,115,232,.2)}
+.a-warn{background:rgba(251,188,4,.12);color:var(--y);border:1px solid rgba(251,188,4,.2)}
 /* Divider */
-.divider{display:flex;align-items:center;gap:9px;margin:14px 0;color:var(--d);font-size:.7rem;font-weight:500}
-.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--b)}
+.div{display:flex;align-items:center;gap:9px;margin:14px 0;color:var(--d);font-size:.7rem;font-weight:500}
+.div::before,.div::after{content:'';flex:1;height:1px;background:var(--b)}
+/* Token */
+.tok-row{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:var(--rs);margin-bottom:6px}
+.tok-txt{font-family:'JetBrains Mono','Courier New',monospace;font-size:.73rem;color:var(--m)}
+.tok-rm{background:none;border:none;color:var(--d);cursor:pointer;font-size:.77rem;padding:3px 7px;border-radius:4px;font-family:'Inter',sans-serif;transition:.12s}
+.tok-rm:hover{color:var(--red);background:rgba(234,67,53,.12)}
+/* Profile */
+.pcard{background:var(--c);border:1px solid var(--b);border-radius:var(--r);overflow:hidden;margin-bottom:14px}
+.pbanner{height:60px;background:linear-gradient(135deg,#0d1a3a,#1a0d35)}
+.pbody{padding:0 14px 13px;display:flex;align-items:center;gap:11px}
+.pav{width:44px;height:44px;border-radius:50%;border:3px solid var(--c);margin-top:-22px;background:var(--c2);flex-shrink:0}
+/* Log viewer */
+.log-container{background:#0d0d0d;border:1px solid var(--b);border-radius:var(--rs);height:420px;overflow-y:auto;padding:12px 14px;font-family:'JetBrains Mono','Courier New',monospace;font-size:.72rem;line-height:1.65}
+.log-line{margin-bottom:1px;white-space:pre-wrap;word-break:break-all}
+.log-line.ok{color:#34a853}.log-line.err{color:#ea4335}.log-line.warn{color:#fbbc04}.log-line.info{color:#8ab4f8}.log-line.def{color:#9aa0a6}
 /* Pages */
 .page{display:none}.page.active{display:block;animation:pi .18s ease}
 @keyframes pi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-/* Token row */
-.tok-row{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:var(--rs);margin-bottom:6px}
-.tok-txt{font-family:'JetBrains Mono','Courier New',monospace;font-size:.74rem;color:var(--m)}
-.tok-rm{background:none;border:none;color:var(--d);cursor:pointer;font-size:.77rem;padding:3px 7px;border-radius:4px;font-family:'Inter',sans-serif;transition:.12s}
-.tok-rm:hover{color:var(--red);background:rgba(239,68,68,.1)}
-/* Profile */
-.profile{background:var(--c);border:1px solid var(--b);border-radius:var(--r);overflow:hidden;margin-bottom:14px}
-.profile-banner{height:60px;background:linear-gradient(135deg,#0d2040,#1a0d35)}
-.profile-body{padding:0 15px 14px;display:flex;align-items:center;gap:11px}
-.profile-av{width:46px;height:46px;border-radius:50%;border:3px solid var(--c);margin-top:-23px;flex-shrink:0;background:var(--c2)}
 @media(max-width:680px){aside{display:none}.main{margin-left:0}}
 </style>
 </head>
@@ -141,46 +141,29 @@ input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);bo
 <div class="shell">
 <aside>
   <div class="brand">
-    <div class="brand-icon">AB</div>
+    <div class="bi">AB</div>
     <div style="min-width:0">
-      <div class="brand-name">AutoBump</div>
-      <div class="brand-server" id="sidebarSrv">Loading...</div>
+      <div class="bn">AutoBump</div>
+      <div class="bs" id="sidebarSrv">Loading...</div>
     </div>
   </div>
   <nav>
-    <div class="ns">Server</div>
-    <a class="ni active" id="nav-overview" onclick="go('overview')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-      Overview
-    </a>
-    <a class="ni" id="nav-bots" onclick="go('bots')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7H3a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/><path d="M5 14v8h14v-8"/></svg>
-      Bump Bots
-      <span id="botCount" style="margin-left:auto;font-size:.65rem;background:rgba(255,255,255,.08);padding:1px 7px;border-radius:20px"></span>
-    </a>
+    <div class="ns">Monitor</div>
+    <a class="ni active" id="nav-overview" onclick="go('overview')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</a>
+    <a class="ni" id="nav-logs" onclick="go('logs')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10,9 9,9 8,9"/></svg>Live Logs</a>
+    <a class="ni" id="nav-bots" onclick="go('bots')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7H3a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/><path d="M5 14v8h14v-8"/></svg>Bump Bots<span id="botBadge" style="margin-left:auto;font-size:.65rem;background:rgba(255,255,255,.08);padding:1px 7px;border-radius:20px"></span></a>
     <div class="ns">Configure</div>
-    <a class="ni" id="nav-account" onclick="go('account')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      Account & Token
-    </a>
-    <a class="ni" id="nav-settings" onclick="go('settings')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      Server Settings
-    </a>
-    <a class="ni" id="nav-humanizer" onclick="go('humanizer')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
-      Humanizer
-    </a>
-    <a class="ni" id="nav-tokens" onclick="go('tokens')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M22 10H2"/></svg>
-      Token Pool
-    </a>
+    <a class="ni" id="nav-account" onclick="go('account')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Account</a>
+    <a class="ni" id="nav-settings" onclick="go('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Server Config</a>
+    <a class="ni" id="nav-humanizer" onclick="go('humanizer')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>Humanizer</a>
+    <a class="ni" id="nav-tokens" onclick="go('tokens')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M22 10H2"/></svg>Token Pool<span id="tokBadge" style="margin-left:auto;font-size:.65rem;background:rgba(255,255,255,.08);padding:1px 7px;border-radius:20px"></span></a>
   </nav>
-  <div class="sidebar-foot">
-    <div class="user-row">
-      <div class="user-av" id="sidebarAv"></div>
-      <div style="flex:1;min-width:0"><div class="user-name" id="sidebarName">Not logged in</div></div>
-      <div class="live" id="liveDot" style="display:none"></div>
+  <div class="sf">
+    <div class="up">
+      <div class="ua" id="sidebarAv"></div>
+      <div style="flex:1;min-width:0"><div class="un" id="sidebarName">Not logged in</div></div>
+      <div class="live" id="liveDot" style="display:none" title="Token active"></div>
+      <div class="dead" id="deadDot" style="display:none" title="Token issue"></div>
     </div>
   </div>
 </aside>
@@ -188,17 +171,16 @@ input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);bo
 <div class="main">
   <div class="topbar">
     <div style="display:flex;align-items:center;gap:10px">
-      <a href="/" style="color:var(--m);font-size:.75rem;text-decoration:none;display:flex;align-items:center;gap:4px">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15,18 9,12 15,6"/></svg>
-        Servers
-      </a>
-      <span style="color:var(--d);font-size:.75rem">/</span>
-      <div class="page-ttl" id="pageTitle">Overview</div>
+      <a href="/" style="color:var(--m);font-size:.74rem;text-decoration:none;display:flex;align-items:center;gap:4px"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15,18 9,12 15,6"/></svg>Servers</a>
+      <span style="color:var(--d);font-size:.74rem">/</span>
+      <div class="pt" id="pageTitle">Overview</div>
     </div>
-    <div class="topbar-right">
-      <button class="btn bg btn-sm" onclick="initAll()">↺</button>
-      <button class="btn bb btn-sm" onclick="restartBot()">⟳ Restart</button>
-      <button class="btn ba btn-sm" onclick="activateThisServer()">▶ Activate</button>
+    <div class="tr">
+      <span id="botStatusBadge"></span>
+      <button class="btn bg btn-sm" onclick="initAll()"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23,4 23,10 17,10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+      <button class="btn bgn btn-sm" onclick="botStart()" id="startBtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5,3 19,12 5,21"/></svg>Start</button>
+      <button class="btn bgy btn-sm" onclick="botRestart()" id="restartBtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23,4 23,10 17,10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Restart</button>
+      <button class="btn bgr btn-sm" onclick="botStop()" id="stopBtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>Stop</button>
     </div>
   </div>
 
@@ -208,29 +190,41 @@ input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);bo
     <!-- OVERVIEW -->
     <div class="page active" id="page-overview">
       <div id="profileCard"></div>
+      <div id="tokenWarning"></div>
       <div class="stats" id="statsGrid"></div>
       <div class="card">
-        <div class="ch"><div class="ct"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Live Bump Status</div><span id="overviewRefresh" style="font-size:.7rem;color:var(--m)"></span></div>
+        <div class="ch"><div class="ct"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Live Bump Status</div><span id="overviewRefresh" style="font-size:.7rem;color:var(--m)"></span></div>
         <div class="cb"><div class="bgrid" id="overviewGrid"><div style="color:var(--d);font-size:.78rem">Loading...</div></div></div>
+      </div>
+    </div>
+
+    <!-- LIVE LOGS -->
+    <div class="page" id="page-logs">
+      <div class="card">
+        <div class="ch">
+          <div class="ct"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>Live Logs</div>
+          <div style="display:flex;gap:7px;align-items:center">
+            <label class="tog" title="Auto-scroll"><input type="checkbox" id="autoScroll" checked><div class="ts"></div></label>
+            <span style="font-size:.7rem;color:var(--m)">Auto-scroll</span>
+            <button class="btn bg btn-sm" onclick="clearLogs()">Clear</button>
+          </div>
+        </div>
+        <div class="cb" style="padding:0">
+          <div class="log-container" id="logView">
+            <div class="log-line def">Waiting for logs...</div>
+          </div>
+        </div>
       </div>
     </div>
 
     <!-- BOTS -->
     <div class="page" id="page-bots">
       <div class="card">
-        <div class="ch">
-          <div class="ct"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7H3a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/></svg>Bump Bots</div>
-          <button class="btn bg btn-sm" onclick="scanBots()">Auto-scan</button>
-        </div>
-        <div id="scanAlert" style="padding:0 18px"></div>
+        <div class="ch"><div class="ct"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7H3a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/></svg>Bump Bots</div><button class="btn bg btn-sm" onclick="scanBots()">Auto-scan</button></div>
+        <div id="scanAlert" style="padding:0 16px"></div>
         <div class="cb" style="padding-top:8px"><div id="botList">Loading...</div></div>
-        <div class="cf">
-          <div class="add-row" style="width:100%">
-            <input type="text" id="newBotId" placeholder="Add bot by ID (17–19 digits)">
-            <button class="btn ba" onclick="addBot()">Add Bot</button>
-          </div>
-        </div>
-        <div id="botAlert" style="padding:0 18px 12px"></div>
+        <div class="cf"><div class="add-row" style="width:100%"><input type="text" id="newBotId" placeholder="Add bot by ID (17–19 digits)"><button class="btn ba" onclick="addBot()">Add Bot</button></div></div>
+        <div id="botAlert" style="padding:0 16px 12px"></div>
       </div>
     </div>
 
@@ -238,7 +232,7 @@ input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);bo
     <div class="page" id="page-account">
       <div id="accountProfile"></div>
       <div class="card">
-        <div class="ch"><div class="ct"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10,17 15,12 10,7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>Discord Token</div></div>
+        <div class="ch"><div class="ct"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10,17 15,12 10,7"/></svg>Discord Account</div></div>
         <div class="cb">
           <div id="dlStep1">
             <div class="field"><label>Email</label><input type="email" id="dlEmail" placeholder="email@example.com"></div>
@@ -246,53 +240,50 @@ input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);bo
             <button class="dis-btn" onclick="discordLogin()">Login with Discord</button>
             <div id="dlMsg" style="margin-top:9px"></div>
           </div>
-          <div id="dlStep2" style="display:none;margin-top:4px">
-            <div class="field"><label>2FA Code</label><input type="text" id="dlMfa" placeholder="000000" maxlength="8" inputmode="numeric" style="text-align:center;font-size:1.3rem;letter-spacing:.18em;font-weight:600"></div>
+          <div id="dlStep2" style="display:none">
+            <div class="field"><input type="text" id="dlMfa" placeholder="000000" maxlength="8" inputmode="numeric" style="text-align:center;font-size:1.3rem;letter-spacing:.18em;font-weight:600"></div>
             <button class="dis-btn" onclick="discordMfa()">Verify Code</button>
             <div id="dlMfaMsg" style="margin-top:9px"></div>
           </div>
-          <div class="divider">or paste token manually</div>
-          <div class="field"><label>User Token</label><div class="pw-wrap"><input type="password" id="USER_TOKEN" placeholder="Paste token here"><button class="pw-eye" onclick="togglePw('USER_TOKEN',this)">Show</button></div></div>
+          <div class="div">or paste token manually</div>
+          <div class="field"><label>User Token</label><div class="pw-wrap"><input type="password" id="USER_TOKEN" placeholder="Paste your Discord user token"><button class="pw-eye" onclick="togglePw('USER_TOKEN',this)">Show</button></div></div>
         </div>
-        <div class="cf">
-          <button class="btn ba" onclick="saveToken()">Save Token</button>
-          <button id="disconnectBtn" style="display:none" class="btn bd" onclick="clearToken()">Disconnect</button>
-        </div>
+        <div class="cf"><button class="btn ba" onclick="saveToken()">Save Token</button><button id="disconnectBtn" style="display:none" class="btn bgr" onclick="clearToken()">Disconnect</button></div>
       </div>
     </div>
 
     <!-- SETTINGS -->
     <div class="page" id="page-settings">
       <div class="card">
-        <div class="ch"><div class="ct"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12H3l9-9 9 9h-2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Server Configuration</div></div>
+        <div class="ch"><div class="ct"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12H3l9-9 9 9h-2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Server Configuration</div></div>
         <div class="cb">
-          <div class="field"><label>Server Name</label><input type="text" id="srv-name" placeholder="e.g. Indian Hub"></div>
+          <div class="field"><label>Server Name</label><input type="text" id="srv-name"></div>
           <div class="g2">
-            <div class="field"><label>Bump Channel ID</label><input type="text" id="srv-channel" placeholder="Channel ID"></div>
-            <div class="field"><label>Guild ID</label><input type="text" id="srv-guild" placeholder="Server ID"></div>
+            <div class="field"><label>Bump Channel ID</label><input type="text" id="srv-channel" placeholder="Channel where bump bots are"><div class="hint">Right-click channel → Copy Channel ID</div></div>
+            <div class="field"><label>Guild ID</label><input type="text" id="srv-guild" placeholder="Your server's ID"><div class="hint">Right-click server → Copy Server ID</div></div>
           </div>
-          <div class="divider">Timing</div>
+          <div class="div">Timing</div>
           <div class="g3">
             <div class="field"><label>Round Cooldown (min)</label><input type="number" id="srv-cooldown" min="30"><div class="hint">Wait after full round</div></div>
             <div class="field"><label>Grace Buffer (s)</label><input type="number" id="srv-grace" min="0"><div class="hint">Extra buffer time</div></div>
-            <div style="padding-top:8px"><div class="field"><label>Debug Logging</label><div class="tog-row" style="padding:8px 0 0"><label class="tog"><input type="checkbox" id="srv-debug"><div class="ts"></div></label></div></div></div>
+            <div class="field"><label>Debug Logs</label><div class="tog-row" style="padding:9px 0 0"><label class="tog"><input type="checkbox" id="srv-debug"><div class="ts"></div></label></div></div>
           </div>
         </div>
-        <div class="cf"><button class="btn ba" onclick="saveSettings()">Save Settings</button></div>
+        <div class="cf"><button class="btn ba" onclick="saveSettings()">Save & Apply</button></div>
       </div>
     </div>
 
     <!-- HUMANIZER -->
     <div class="page" id="page-humanizer">
       <div class="card">
-        <div class="ch"><div class="ct"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>Humanizer</div><span class="badge badge-g">Active</span></div>
+        <div class="ch"><div class="ct"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>Humanizer</div></div>
         <div class="cb">
-          <p style="font-size:.8rem;color:var(--m);margin-bottom:16px;line-height:1.6">Randomize timing so the account behaves like a real user. Tokens rotate per bump.</p>
+          <p style="font-size:.8rem;color:var(--m);margin-bottom:16px;line-height:1.65">Randomize timing so the account behaves like a real user. Each token in the pool handles ONE full round then rotates to the next — this spreads activity across accounts.</p>
           <div class="g2">
             <div class="field"><label>Min delay between bumps (s)</label><input type="number" id="hum-min" min="10"><div class="hint">Recommended: 60–120s</div></div>
             <div class="field"><label>Random extra (s)</label><input type="number" id="hum-jitter" min="0"><div class="hint">Adds 0–N extra seconds</div></div>
           </div>
-          <div class="divider">Vent Messages</div>
+          <div class="div">Vent Messages</div>
           <div class="tog-row"><span>Send random messages in bump channel</span><label class="tog"><input type="checkbox" id="hum-msgs"><div class="ts"></div></label></div>
           <div class="field" style="margin-top:12px"><label>Message interval (min)</label><input type="number" id="hum-interval" min="10"></div>
         </div>
@@ -303,15 +294,18 @@ input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);bo
     <!-- TOKENS -->
     <div class="page" id="page-tokens">
       <div class="card">
-        <div class="ch"><div class="ct"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M22 10H2"/></svg>Token Rotation Pool</div><span class="badge badge-b" id="tokCount">0</span></div>
+        <div class="ch"><div class="ct"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M22 10H2"/></svg>Token Rotation Pool</div><span class="badge bdb" id="tokCount">1 token</span></div>
         <div class="cb">
-          <p style="font-size:.8rem;color:var(--m);margin-bottom:16px;line-height:1.6">Add extra selfbot tokens. Each bump uses a different token — this distributes activity and reduces detection risk.</p>
+          <div class="alert a-info" style="margin-bottom:14px">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            Each token handles ONE full bump round, then rotates. <b>All extra tokens must be Discord accounts that are members of your server</b> and have permission to use slash commands in the bump channel.
+          </div>
           <div id="tokList"><div style="color:var(--d);font-size:.78rem">No extra tokens</div></div>
           <div class="add-row" style="margin-top:11px">
-            <div class="pw-wrap" style="flex:1"><input type="password" id="newTok" placeholder="Paste extra token"><button class="pw-eye" onclick="togglePw('newTok',this)">Show</button></div>
+            <div class="pw-wrap" style="flex:1"><input type="password" id="newTok" placeholder="Paste extra token (must be a member of this server)"><button class="pw-eye" onclick="togglePw('newTok',this)">Show</button></div>
             <button class="btn ba" onclick="addTok()">Add</button>
           </div>
-          <div id="tokAlert" style="margin-top:7px"></div>
+          <div id="tokAlert" style="margin-top:8px"></div>
         </div>
       </div>
     </div>
@@ -321,91 +315,203 @@ input:focus{border-color:rgba(16,163,127,.5);background:rgba(255,255,255,.06);bo
 </div>
 
 <script>
-// Get server ID from URL
 const params=new URLSearchParams(location.search);
 const SRV_ID=params.get('server')||'';
 const SRV_NAME=params.get('name')||'Server';
 const PASS='public';
 let _mfaTk='';
-let _srvData={};
+let _logInterval=null;
+let _logLines=[];
+let _logAutoScroll=true;
 
-if(!SRV_ID){location.href='/';}
-
+if(!SRV_ID)location.href='/';
 document.getElementById('sidebarSrv').textContent=SRV_NAME;
 document.title=`AutoBump — ${SRV_NAME}`;
 
+// Utils
 function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')}
 function $id(id){return document.getElementById(id)}
 function sa(id,type,msg,ms=4000){const el=$id(id);if(!el)return;el.innerHTML=`<div class="alert a-${type}">${esc(msg)}</div>`;if(ms)setTimeout(()=>{if(el)el.innerHTML=''},ms)}
 async function api(p,m='GET',b=null){try{const r=await fetch(p,{method:m,headers:{'Content-Type':'application/json'},...(b?{body:JSON.stringify(b)}:{})});return r.json()}catch(e){return{error:String(e)}}}
 
 // Nav
-const titles={overview:'Overview',bots:'Bump Bots',account:'Account & Token',settings:'Server Settings',humanizer:'Humanizer',tokens:'Token Pool'};
+const titles={overview:'Overview',logs:'Live Logs',bots:'Bump Bots',account:'Account',settings:'Server Config',humanizer:'Humanizer',tokens:'Token Pool'};
+let _activePage='overview';
 function go(id){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.ni').forEach(a=>a.classList.remove('active'));
   $id('page-'+id)?.classList.add('active');
   $id('nav-'+id)?.classList.add('active');
   $id('pageTitle').textContent=titles[id]||id;
+  _activePage=id;
   if(id==='bots')loadBots();
   if(id==='tokens')loadTokens();
   if(id==='overview')loadOverview();
+  if(id==='logs'){startLogPolling();loadLogs();}
+  else stopLogPolling();
 }
 
+// Log polling
+function startLogPolling(){
+  if(_logInterval)return;
+  _logInterval=setInterval(loadLogs,2500);
+}
+function stopLogPolling(){
+  if(_logInterval){clearInterval(_logInterval);_logInterval=null;}
+}
+async function loadLogs(){
+  const d=await api('/api/logs');
+  if(!d.ok)return;
+  const lines=d.lines||[];
+  if(!$id('logView'))return;
+  if(JSON.stringify(lines)===JSON.stringify(_logLines))return; // no change
+  _logLines=lines;
+  $id('logView').innerHTML=lines.map(line=>{
+    let cls='def';
+    if(line.includes('✅')||line.includes('bumped')||line.includes('success'))cls='ok';
+    else if(line.includes('ERROR')||line.includes('error')||line.includes('401')||line.includes('rejected')||line.includes('failed'))cls='err';
+    else if(line.includes('WARN')||line.includes('warn')||line.includes('⚠')||line.includes('provisional'))cls='warn';
+    else if(line.includes('INFO')||line.includes('loaded')||line.includes('starting')||line.includes('connected'))cls='info';
+    return `<div class="log-line ${cls}">${esc(line)}</div>`;
+  }).join('');
+  const lv=$id('logView');
+  if($id('autoScroll')?.checked&&lv)lv.scrollTop=lv.scrollHeight;
+}
+function clearLogs(){_logLines=[];if($id('logView'))$id('logView').innerHTML='<div class="log-line def">Logs cleared.</div>';}
+
+// Bot control
+async function botStop(){
+  const btn=$id('stopBtn');btn.disabled=true;btn.textContent='Stopping...';
+  const d=await api('/api/bot/stop','POST',{});
+  sa('topAlert',d.ok?'ok':'err',d.ok?'Bot stopped.':d.error||'Failed');
+  setTimeout(()=>{btn.disabled=false;btn.innerHTML='<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>Stop';initAll();},2000);
+}
+async function botRestart(){
+  const btn=$id('restartBtn');btn.disabled=true;btn.textContent='Restarting...';
+  const d=await api('/api/restart','POST',{password:PASS});
+  sa('topAlert',d.ok?'ok':'err',d.ok?'Bot restarting...':d.error||'Failed');
+  setTimeout(()=>{btn.disabled=false;btn.textContent='Restart';initAll();},3000);
+}
+async function botStart(){
+  const btn=$id('startBtn');btn.disabled=true;btn.textContent='Starting...';
+  const d=await api('/api/bot/start','POST',{});
+  sa('topAlert',d.ok?'ok':'err',d.ok?'Start signal sent.':d.error||'Failed');
+  setTimeout(()=>{btn.disabled=false;btn.textContent='Start';initAll();},3000);
+}
+
+// Init
 async function initAll(){
-  // Load server config
-  const[srv,auth,st]=await Promise.all([api(`/api/servers/${SRV_ID}`),api('/auth/status'),api('/api/status')]);
+  const[cfg,auth,tok,srv]=await Promise.all([
+    api('/api/settings?password=public'),
+    api('/auth/status'),
+    api('/api/tokens'),
+    api(`/api/servers/${SRV_ID}`),
+  ]);
+  const c=cfg.settings||{};
+  const s=srv.ok?srv:{};
 
-  if(srv.ok){
-    _srvData=srv;
-    if($id('srv-name'))$id('srv-name').value=srv.name||'';
-    if($id('srv-channel'))$id('srv-channel').value=srv.bump_channel_id||'';
-    if($id('srv-guild'))$id('srv-guild').value=srv.guild_id||'';
-    if($id('srv-cooldown'))$id('srv-cooldown').value=srv.round_cooldown_min||120;
-    if($id('srv-grace'))$id('srv-grace').value=15;
-    if($id('hum-min'))$id('hum-min').value=srv.human_min_delay_s||60;
-    if($id('hum-jitter'))$id('hum-jitter').value=srv.human_jitter_s||90;
-    if($id('hum-msgs'))$id('hum-msgs').checked=!!srv.human_messages;
-    if($id('hum-interval'))$id('hum-interval').value=srv.human_msg_interval_min||60;
-    if($id('tokCount'))$id('tokCount').textContent=(1+(srv.extra_tokens||0))+' token'+(srv.extra_tokens!==0?'s':'');
-    if($id('botCount'))$id('botCount').textContent=(srv.extra_services?.length||0)+10; // approx
-  }
+  // Fill server config fields
+  if($id('srv-name'))$id('srv-name').value=s.name||SRV_NAME||'';
+  if($id('srv-channel'))$id('srv-channel').value=s.bump_channel_id||c.BUMP_CHANNEL_ID||'';
+  if($id('srv-guild'))$id('srv-guild').value=s.guild_id||c.GUILD_ID||'';
+  if($id('srv-cooldown'))$id('srv-cooldown').value=s.round_cooldown_min||c.ROUND_COOLDOWN_MIN||120;
+  if($id('srv-grace'))$id('srv-grace').value=c.COOLDOWN_GRACE_S||15;
+  if($id('srv-debug'))$id('srv-debug').checked=!!c.DEBUG;
 
+  // Humanizer
+  if($id('hum-min'))$id('hum-min').value=s.human_min_delay_s||tok.human_min_delay_s||60;
+  if($id('hum-jitter'))$id('hum-jitter').value=s.human_jitter_s||tok.human_jitter_s||90;
+  if($id('hum-msgs'))$id('hum-msgs').checked=s.human_messages!==undefined?s.human_messages:!!tok.human_messages;
+  if($id('hum-interval'))$id('hum-interval').value=s.human_msg_interval_min||tok.human_msg_interval_min||60;
+
+  // Token count
+  const extraCount=s.extra_tokens||tok.extra_count||0;
+  const totalToks=1+extraCount;
+  if($id('tokCount'))$id('tokCount').textContent=totalToks+' token'+(totalToks!==1?'s':'');
+  if($id('tokBadge'))$id('tokBadge').textContent=totalToks;
+
+  // Bot count badge
+  const bd=await api('/api/bots?password=public');
+  if(bd.ok&&$id('botBadge'))$id('botBadge').textContent=bd.bots?.length||0;
+
+  // Account UI
   if(auth.loggedIn){
     if($id('disconnectBtn'))$id('disconnectBtn').style.display='';
     if($id('dlStep1'))$id('dlStep1').style.display='none';
     if($id('liveDot'))$id('liveDot').style.display='';
+    if($id('deadDot'))$id('deadDot').style.display='none';
     try{
       const me=await api('/auth/me');
       if(me.ok&&me.id){
+        // Check for gateway auth failure
+        const d=await api('/api/status');
+        const hasIssue=!d.ok||d.services?.length===0;
+
         const av=$id('sidebarAv');
         if(av){av.style.backgroundImage=`url(${me.avatar_url})`;av.style.backgroundSize='cover'}
         if($id('sidebarName'))$id('sidebarName').textContent=me.global_name||me.username||'';
-        if($id('accountProfile')){
+
+        // Bot status badge
+        if($id('botStatusBadge'))$id('botStatusBadge').innerHTML=`<span class="badge bdg">● Running</span>`;
+
+        // Warning if token expired (gateway not connecting)
+        const logs=await api('/api/logs');
+        const hasAuthErr=logs.lines?.some(l=>l.includes('4004')||l.includes('Authentication failed'));
+        if(hasAuthErr){
+          $id('tokenWarning').innerHTML='<div class="alert a-warn" style="margin-bottom:14px"><b>Token expired!</b> The gateway is reporting authentication failure. Go to Account and login again to get a fresh token.</div>';
+        } else {
+          $id('tokenWarning').innerHTML='';
+        }
+
+        // Profile card for overview
+        if($id('profileCard')){
           const b=me.banner_url?`background:url('${esc(me.banner_url)}') center/cover no-repeat`:'background:linear-gradient(135deg,#0d2040,#1a0d35)';
           const nitro=['','Nitro Classic','Nitro','Nitro Basic'][me.premium_type]||'';
-          $id('accountProfile').innerHTML=`
-            <div class="profile">
-              <div class="profile-banner" style="${b}"></div>
-              <div class="profile-body">
-                <img class="profile-av" src="${esc(me.avatar_url)}" onerror="this.style.display='none'">
+          $id('profileCard').innerHTML=`
+            <div class="pcard">
+              <div class="pbanner" style="${b}"></div>
+              <div class="pbody">
+                <img class="pav" src="${esc(me.avatar_url)}" onerror="this.style.display='none'">
                 <div style="flex:1">
                   <div style="font-weight:700;font-size:.88rem">${esc(me.global_name||me.username||'')}</div>
                   <div style="font-size:.7rem;color:var(--m)">${me.username?'@'+esc(me.username):''}</div>
                   <div style="font-size:.65rem;color:var(--d);font-family:monospace;margin-top:2px">ID: ${esc(me.id)}</div>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:4px">
-                  <span class="badge badge-g">Active</span>
-                  ${me.mfa_enabled?'<span class="badge badge-y">2FA</span>':''}
-                  ${nitro?`<span class="badge" style="background:rgba(139,92,246,.1);color:var(--pu)">${esc(nitro)}</span>`:''}
+                  <span class="badge bdg">Active</span>
+                  ${me.mfa_enabled?'<span class="badge bdy">2FA</span>':''}
+                  ${nitro?`<span class="badge" style="background:rgba(161,66,244,.12);color:#c77dff">${esc(nitro)}</span>`:''}
                 </div>
               </div>
             </div>`;
         }
+        // Account page profile
+        if($id('accountProfile')){
+          $id('accountProfile').innerHTML=`
+            <div class="pcard">
+              <div class="pbanner" style="${me.banner_url?'background:url('+esc(me.banner_url)+') center/cover':''}"></div>
+              <div class="pbody">
+                <img class="pav" src="${esc(me.avatar_url)}" onerror="this.style.display='none'">
+                <div style="flex:1"><div style="font-weight:700">${esc(me.global_name||me.username||'')}</div><div style="font-size:.7rem;color:var(--m)">${me.username?'@'+esc(me.username):''} · ID: ${esc(me.id)}</div></div>
+                <div style="display:flex;gap:4px"><span class="badge bdg">Active</span>${me.mfa_enabled?'<span class="badge bdy">2FA</span>':''}</div>
+              </div>
+            </div>`;
+        }
+      } else if(me.error){
+        if($id('tokenWarning'))$id('tokenWarning').innerHTML='<div class="alert a-err" style="margin-bottom:14px">Token expired or invalid — go to Account and login again.</div>';
+        if($id('dlStep1'))$id('dlStep1').style.display='';
+        if($id('liveDot'))$id('liveDot').style.display='none';
+        if($id('deadDot'))$id('deadDot').style.display='';
+        if($id('botStatusBadge'))$id('botStatusBadge').innerHTML='<span class="badge bdr">Token issue</span>';
       }
     }catch(_){}
+  } else {
+    if($id('liveDot'))$id('liveDot').style.display='none';
+    if($id('deadDot'))$id('deadDot').style.display='none';
   }
-  loadOverview();
+
+  if(_activePage==='overview')loadOverview();
+  if(_activePage==='tokens')loadTokens();
 }
 
 async function loadOverview(){
@@ -414,21 +520,82 @@ async function loadOverview(){
   const svcs=st.services||[];
   const ready=svcs.filter(x=>x.ready).length;
   const bumps=svcs.reduce((a,x)=>a+(x.totalBumps||0),0);
+  const on_cd=svcs.length-ready;
   const next=svcs.filter(x=>!x.ready).sort((a,b)=>a.msRemaining-b.msRemaining)[0];
+
   if($id('statsGrid'))$id('statsGrid').innerHTML=`
-    <div class="stat g"><div class="sl">Bots Ready</div><div class="sv g">${ready}</div><div class="ss">of ${svcs.length}</div></div>
-    <div class="stat b"><div class="sl">Total Bumps</div><div class="sv b">${bumps}</div><div class="ss">this session</div></div>
-    <div class="stat y"><div class="sl">On Cooldown</div><div class="sv y">${svcs.length-ready}</div><div class="ss">${next?'next: '+esc(next.timer):'none'}</div></div>
-    <div class="stat p"><div class="sl">Status</div><div class="sv p" style="font-size:.95rem;padding-top:4px">Running</div><div class="ss">24/7 active</div></div>`;
+    <div class="stat"><div class="sl">Bots Ready</div><div class="sv" style="color:var(--green)">${ready}</div><div class="ss">of ${svcs.length}</div></div>
+    <div class="stat"><div class="sl">Total Bumps</div><div class="sv" style="color:#8ab4f8">${bumps}</div><div class="ss">this session</div></div>
+    <div class="stat"><div class="sl">On Cooldown</div><div class="sv" style="color:var(--y)">${on_cd}</div><div class="ss">${next?'next: '+esc(next.timer):'none'}</div></div>
+    <div class="stat"><div class="sl">Status</div><div class="sv" style="font-size:.9rem;padding-top:4px;color:var(--green)">Online</div><div class="ss">24/7 active</div></div>`;
+
   if($id('overviewGrid'))$id('overviewGrid').innerHTML=svcs.map(b=>`
-    <div class="bc ${b.ready?'ready':''}" >
-      <div class="bn">${esc(b.name)}</div>
-      <div class="bt ${b.ready?'r':'w'}">${b.ready?'✓ Ready':esc(b.timer)}</div>
-      <div class="bm">${b.totalBumps} bumps${b.lastAgo&&b.lastAgo!=='never'?' · '+esc(b.lastAgo):''}</div>
+    <div class="bc ${b.ready?'r':''}" title="${esc(b.name)} — ${b.ready?'Ready':esc(b.timer)}">
+      <div class="bname">${esc(b.name)}</div>
+      <div class="btimer ${b.ready?'r':'w'}">${b.ready?'✓ Ready':esc(b.timer)}</div>
+      <div class="bmeta">${b.totalBumps} bump${b.totalBumps!==1?'s':''}${b.lastAgo&&b.lastAgo!=='never'?' · '+esc(b.lastAgo):''}</div>
     </div>`).join('');
   if($id('overviewRefresh'))$id('overviewRefresh').textContent='updated just now';
 }
 
+// Auth
+async function discordLogin(){
+  const e=$id('dlEmail')?.value.trim(),p=$id('dlPass')?.value,m=$id('dlMsg');
+  if(!e||!p){m.innerHTML='<div class="alert a-err">Enter email and password.</div>';return;}
+  m.innerHTML='<div class="alert a-info">Signing in...</div>';
+  const d=await api('/auth/discord-login','POST',{email:e,password:p});
+  if(d.mfa){_mfaTk=d.ticket;$id('dlStep1').style.display='none';$id('dlStep2').style.display='';m.innerHTML='';return;}
+  if(d.error){m.innerHTML=`<div class="alert a-err">${esc(d.error)}</div>`;return;}
+  if(d.ok){
+    // Save token to this server profile
+    if(d.token)await api(`/api/servers/${SRV_ID}`,'PUT',{token:d.token});
+    m.innerHTML='<div class="alert a-ok">Signed in!</div>';
+    setTimeout(initAll,1500);
+  }
+}
+async function discordMfa(){
+  const c=$id('dlMfa')?.value.trim(),m=$id('dlMfaMsg');
+  m.innerHTML='<div class="alert a-info">Verifying...</div>';
+  const d=await api('/auth/discord-mfa','POST',{ticket:_mfaTk,code:c});
+  if(d.error){m.innerHTML=`<div class="alert a-err">${esc(d.error)}</div>`;return;}
+  if(d.ok){m.innerHTML='<div class="alert a-ok">Done!</div>';setTimeout(initAll,1500);}
+}
+async function clearToken(){if(!confirm('Disconnect?'))return;await api('/auth/logout','POST',{password:PASS});initAll();}
+function togglePw(id,btn){const i=$id(id);if(!i)return;i.type=i.type==='password'?'text':'password';btn.textContent=i.type==='password'?'Show':'Hide';}
+
+// Server saves
+async function saveToken(){
+  const tok=$id('USER_TOKEN')?.value.trim();
+  if(!tok){sa('topAlert','err','Paste a token.');return;}
+  // Save to both server profile AND global settings
+  const[d1,d2]=await Promise.all([
+    api(`/api/servers/${SRV_ID}`,'PUT',{token:tok}),
+    api('/api/settings','POST',{password:PASS,USER_TOKEN:tok}),
+  ]);
+  sa('topAlert',d1.ok?'ok':'err',d1.ok?'Token saved and applied — restarting bot.':d1.error||'Failed');
+}
+async function saveSettings(){
+  const body={
+    name:$id('srv-name').value.trim(),
+    bump_channel_id:$id('srv-channel').value.trim(),
+    guild_id:$id('srv-guild').value.trim(),
+    round_cooldown_min:+$id('srv-cooldown').value,
+  };
+  const d=await api(`/api/servers/${SRV_ID}`,'PUT',body);
+  sa('topAlert',d.ok?'ok':'err',d.ok?'Settings saved and applied.':d.error||'Failed');
+}
+async function saveHumanizer(){
+  const body={
+    human_min_delay_s:+$id('hum-min').value,
+    human_jitter_s:+$id('hum-jitter').value,
+    human_messages:$id('hum-msgs').checked,
+    human_msg_interval_min:+$id('hum-interval').value,
+  };
+  const d=await api(`/api/servers/${SRV_ID}`,'PUT',body);
+  sa('topAlert',d.ok?'ok':'err',d.ok?'Humanizer saved.':d.error||'Failed');
+}
+
+// Bot management
 async function loadBots(){
   const[d,st]=await Promise.all([api('/api/bots?password=public'),api('/api/status')]);
   if(!d.ok)return;
@@ -443,100 +610,30 @@ async function loadBots(){
       <div class="bri">
         <div class="brn">${esc(b.name)}</div>
         <div class="brid">${esc(b.botId)}</div>
-        <div class="brs" style="color:${s.ready?'var(--accent)':'var(--m)'}">${s.ready?'Ready':s.timer||'—'} · ${s.bumps} bumps</div>
+        <div class="brs" style="color:${s.ready?'var(--green)':'var(--m)'}">${s.ready?'Ready':s.timer||'—'} · ${s.bumps} bumps</div>
       </div>
       <div class="bra">
-        <span class="badge ${b.isExtra?'badge-y':'badge-d'}">${b.isExtra?'custom':'built-in'}</span>
+        <span class="badge ${b.isExtra?'bdy':'bdm'}">${b.isExtra?'custom':'built-in'}</span>
         <label class="tog"><input type="checkbox" ${off?'':'checked'} onchange="toggleBot('${esc(b.botId)}',this.checked)"><div class="ts"></div></label>
-        ${b.isExtra?`<button class="btn bd btn-sm" onclick="removeBot('${esc(b.botId)}')">✕</button>`:''}
+        ${b.isExtra?`<button class="btn bgr btn-sm" onclick="removeBot('${esc(b.botId)}')">✕</button>`:''}
       </div>
     </div>`;
   }).join('');
 }
-
 async function loadTokens(){
-  const srv=await api(`/api/servers/${SRV_ID}`);
+  const[tok,srv]=await Promise.all([api('/api/tokens'),api(`/api/servers/${SRV_ID}`)]);
   if(!$id('tokList'))return;
-  if($id('tokCount'))$id('tokCount').textContent=(1+(srv.extra_tokens||0))+' tokens';
-  // Can't show masked tokens per-server yet, show count
-  $id('tokList').innerHTML=srv.extra_tokens>0
-    ?`<div style="color:var(--m);font-size:.8rem">${srv.extra_tokens} extra token(s) in pool.</div>`
-    :'<div style="color:var(--d);font-size:.78rem">No extra tokens</div>';
+  // Show tokens from BOTH server profile and global settings
+  const masked=tok.tokens_masked||[];
+  const totalToks=1+(tok.extra_count||0);
+  if($id('tokCount'))$id('tokCount').textContent=totalToks+' token'+(totalToks!==1?'s':'');
+  if($id('tokBadge'))$id('tokBadge').textContent=totalToks;
+  $id('tokList').innerHTML=masked.length
+    ?`<div style="margin-bottom:8px;font-size:.75rem;color:var(--m)">Main token is always slot 0. Each extra token handles one full bump round, then rotates.</div>`
+     +masked.map((t,i)=>`<div class="tok-row"><div><div class="tok-txt">slot ${i+1}: ${esc(t)}</div></div><button class="tok-rm" onclick="rmTok(${i})">Remove</button></div>`).join('')
+    :'<div style="color:var(--d);font-size:.78rem">No extra tokens — only main token used.</div>';
 }
 
-// Auth (global for now — saves to main settings)
-async function discordLogin(){
-  const e=$id('dlEmail')?.value.trim(),p=$id('dlPass')?.value,m=$id('dlMsg');
-  if(!e||!p){m.innerHTML='<div class="alert a-err">Enter email and password.</div>';return;}
-  m.innerHTML='<div class="alert a-info">Signing in...</div>';
-  const d=await api('/auth/discord-login','POST',{email:e,password:p});
-  if(d.mfa){_mfaTk=d.ticket;$id('dlStep1').style.display='none';$id('dlStep2').style.display='';m.innerHTML='';return;}
-  if(d.error){m.innerHTML=`<div class="alert a-err">${esc(d.error)}</div>`;return;}
-  if(d.ok){
-    // Save token to this server profile
-    await api(`/api/servers/${SRV_ID}`,'PUT',{token:d.token||''});
-    m.innerHTML='<div class="alert a-ok">Logged in!</div>';setTimeout(initAll,1500);
-  }
-}
-async function discordMfa(){
-  const c=$id('dlMfa')?.value.trim(),m=$id('dlMfaMsg');
-  m.innerHTML='<div class="alert a-info">Verifying...</div>';
-  const d=await api('/auth/discord-mfa','POST',{ticket:_mfaTk,code:c});
-  if(d.error){m.innerHTML=`<div class="alert a-err">${esc(d.error)}</div>`;return;}
-  if(d.ok){m.innerHTML='<div class="alert a-ok">Done!</div>';setTimeout(initAll,1500);}
-}
-async function clearToken(){if(!confirm('Disconnect?'))return;await api('/auth/logout','POST',{password:PASS});initAll();}
-function togglePw(id,btn){const i=$id(id);if(!i)return;i.type=i.type==='password'?'text':'password';btn.textContent=i.type==='password'?'Show':'Hide';}
-
-// Server-specific saves
-async function saveToken(){
-  const tok=$id('USER_TOKEN')?.value.trim();
-  if(!tok){sa('topAlert','err','Paste a token.');return;}
-  const d=await api(`/api/servers/${SRV_ID}`,'PUT',{token:tok});
-  if(d.ok){sa('topAlert','ok','Token saved to server profile.');}
-  else sa('topAlert','err',d.error||'Failed');
-}
-async function saveSettings(){
-  const body={
-    name:$id('srv-name').value.trim(),
-    bump_channel_id:$id('srv-channel').value.trim(),
-    guild_id:$id('srv-guild').value.trim(),
-    round_cooldown_min:+$id('srv-cooldown').value,
-  };
-  const d=await api(`/api/servers/${SRV_ID}`,'PUT',body);
-  sa('topAlert',d.ok?'ok':'err',d.ok?'Settings saved.':d.error||'Failed');
-}
-async function saveHumanizer(){
-  const body={
-    human_min_delay_s:+$id('hum-min').value,
-    human_jitter_s:+$id('hum-jitter').value,
-    human_messages:$id('hum-msgs').checked,
-    human_msg_interval_min:+$id('hum-interval').value,
-  };
-  const d=await api(`/api/servers/${SRV_ID}`,'PUT',body);
-  sa('topAlert',d.ok?'ok':'err',d.ok?'Humanizer saved.':d.error||'Failed');
-}
-async function activateThisServer(){
-  const d=await api(`/api/servers/${SRV_ID}/activate`,'POST',{});
-  if(d.ok){sa('topAlert','ok','✅ '+esc(d.message||'Activated — bot restarting'));}
-  else sa('topAlert','err',d.error||'Activate failed');
-}
-async function restartBot(){
-  const d=await api('/api/restart','POST',{password:'public'});
-  sa('topAlert',d.ok?'ok':'err',d.ok?'Bot restarting...':d.error||'Failed');
-}
-async function addTok(){
-  const t=$id('newTok')?.value.trim();
-  if(!t){sa('tokAlert','err','Paste a token.');return;}
-  // Store extra tokens in the server profile
-  const srv=await api(`/api/servers/${SRV_ID}`);
-  // We'd need to track extra_tokens per server - for now save via main api
-  const d=await api('/api/tokens','POST',{extra_tokens:[t]});
-  $id('newTok').value='';
-  sa('tokAlert',d.ok?'ok':'err',d.ok?'Token added.':d.error||'Failed');
-}
-
-// Bots (use global endpoints for now, server-specific bots via extra_services)
 async function toggleBot(botId,enabled){
   const d=await api('/api/bots/toggle','POST',{bot_id:botId,enabled});
   if(!d.ok)sa('botAlert','err',d.error||'Failed');
@@ -544,7 +641,7 @@ async function toggleBot(botId,enabled){
 async function scanBots(){
   sa('scanAlert','info','Scanning...',0);
   const d=await api('/api/scan-bots','POST',{});
-  d.ok?sa('scanAlert','ok',`Added ${d.added?.length||0} new bots.`):sa('scanAlert','err',d.error||'Failed');
+  d.ok?sa('scanAlert','ok',`Added ${d.added?.length||0} bots.`):sa('scanAlert','err',d.error||'Scan failed');
   if(d.ok)loadBots();
 }
 async function addBot(){
@@ -559,6 +656,25 @@ async function removeBot(id){
   const d=await api('/api/bots/remove','POST',{botId:id,password:PASS});
   d.ok?loadBots():sa('botAlert','err',d.error||'Failed');
 }
+
+// Token pool — per-server
+async function addTok(){
+  const t=$id('newTok')?.value.trim();
+  if(!t){sa('tokAlert','err','Paste a token.');return;}
+  // Save to global settings (append) AND to server profile
+  const d=await api('/api/tokens','POST',{extra_tokens:[t]});
+  $id('newTok').value='';
+  if(d.ok){sa('tokAlert','ok',`Token added. Pool: ${d.total_tokens} token(s). Bot restarting.`);setTimeout(loadTokens,500);}
+  else sa('tokAlert','err',d.error||'Failed');
+}
+async function rmTok(idx){
+  if(!confirm('Remove this token from the pool?'))return;
+  const d=await api('/api/tokens/remove','POST',{index:idx});
+  d.ok?loadTokens():sa('tokAlert','err',d.error||'Failed');
+}
+
+// Auto-refresh overview every 30s
+setInterval(()=>{if(_activePage==='overview')loadOverview();},30000);
 
 initAll();
 </script>
